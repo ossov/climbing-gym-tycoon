@@ -1,0 +1,14 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { font: 15px/1.4 system-ui, sans-serif; color: #f4f1ea; }
+#world { position: fixed; inset: 0; }
+#world canvas { display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+.bar, .profile { pointer-events: auto; background: #2b333dee; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 10px 16px; font-variant-numeric: tabular-nums; }
+.bar input { width: 64px; margin-left: 2px; }
+.bar input, .bar button { font: inherit; color: inherit; background: #3b4653; border: 1px solid #5a6777; border-radius: 4px; padding: 4px 8px; }
+.bar button { cursor: pointer; margin-right: 4px; }
+.bar button[aria-pressed='true'] { background: #e4572e; border-color: #e4572e; }
+.profile { position: absolute; left: 16px; bottom: 16px; min-width: 200px; padding: 12px 16px; border-radius: 6px; }
+.profile:not([hidden]) { display: grid; }
