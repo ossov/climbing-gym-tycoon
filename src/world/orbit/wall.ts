@@ -16,6 +16,7 @@ export interface Lane {
   holds:Vector3[];
   label:Vector3;
   anchor:Vector3;
+  foot:Vector3;
   belay?:Mesh;
 }
 
@@ -23,12 +24,13 @@ export interface Lane {
 // banks use the same construction, with mirrored lane order along the rope wall.
 export function wallBank(w:WallZone){
   const across=w.facing==='+z', sign=across?1:-1;
-  const span=across?w.width:w.depth, h=w.height;
+  const turned=w.turn!==undefined, lanesWide=w.spots.length;
+  const span=turned||across?w.width:w.depth, h=w.height;
   const slope=w.angle==='overhang'?1.32:w.angle==='slab'?-.78:0;
   const angle=Math.atan2(slope,h), height=Math.hypot(h,slope);
   const surface=(y:number)=>.18+Math.max(0,-slope)+slope*y/h;
   const b=new Solids(), lights=new Solids();
-  const palette=colours[w.id];
+  const palette=colours[w.id]??colours[{slab:'slab',vertical:'vert',overhang:'cave'}[w.angle]];
   const panels=new Solids();
   for(let i=0;i<3;i++){
     const x=span*(i-1)*.33;
@@ -129,8 +131,9 @@ export function wallBank(w:WallZone){
   motif.renderOrder=2;
   mesh.add(motif);
   mesh.add(lights.build(new MeshBasicMaterial()));
-  mesh.position.set(w.x-(across?0:w.width/2),0,w.z-(across?w.depth/2:0));
-  mesh.rotation.y=across?0:Math.PI/2;
+  if(turned)mesh.position.set(w.x,0,w.z);
+  else mesh.position.set(w.x-(across?0:w.width/2),0,w.z-(across?w.depth/2:0));
+  mesh.rotation.y=w.turn??(across?0:Math.PI/2);
   mesh.updateMatrixWorld();
   const normal=new Vector3(0,0,1).applyQuaternion(mesh.quaternion);
   const lanes=new Map<string,Lane>();
@@ -150,8 +153,8 @@ export function wallBank(w:WallZone){
       releaseBatches(old.mesh);
     }
     const batch=new Solids();
-    const rand=seeded(w.id.charCodeAt(0)*957+route.lane*67+revision*128);
-    const centre=sign*(route.lane-.5)*span/2;
+    const rand=seeded(w.id.charCodeAt(0)*957+route.lane*67+revision*128+(turned?w.id.charCodeAt(w.id.length-1)*31:0));
+    const centre=sign*((route.lane+.5)/lanesWide-.5)*span;
     const count=Math.round((h-.64)/.371);
     const holds:Vector3[]=[];
     for(let i=0;i<count;i++){
@@ -174,7 +177,6 @@ export function wallBank(w:WallZone){
     }
     const anchor=new Vector3(centre,h-.07,surface(h)+.36);
     if(w.discipline!=='boulder'){
-      batch.rod('#ffe9b9',anchor,new Vector3(centre,.3,surface(.3)+.4),.046);
       batch.piece('post','#273c47',anchor.x,anchor.y,anchor.z,.34,.18,.34,Math.PI/2);
       batch.piece('post','#ed9957',anchor.x,anchor.y,anchor.z+.087,.16,.09,.16,Math.PI/2);
       if(w.discipline==='lead')for(let i=1;i<=6;i++){
@@ -196,7 +198,10 @@ export function wallBank(w:WallZone){
       group.add(belay);
     }
     fade.bind(group);
-    lanes.set(route.id,{route,belay,mesh:group,holds,label,anchor:mesh.localToWorld(anchor)});
+    const foot=mesh.localToWorld(new Vector3(centre,.3,surface(.3)+.4));
+    const lane={route,belay,mesh:group,holds,label,foot,anchor:mesh.localToWorld(anchor)};
+    lanes.set(route.id,lane);
+    parkLine({mesh,zone:w},lane);
     return true;
   }
   return {mesh,fade,normal,lanes,sync,zone:w,slope:slope/h,surface,span};
@@ -204,17 +209,42 @@ export function wallBank(w:WallZone){
 
 export type Bank=ReturnType<typeof wallBank>;
 
-const lineGeometry=new CylinderGeometry(.022,.022,1,7);
+/** Whether a solid wall stands between a point and the viewer, who is in direction `toward`. */
+export function behindWall(banks:Bank[],point:Vector3,toward:Vector3){
+  return banks.some(({fade,normal,mesh,span,zone})=>{
+    if(!fade.interactive)return false;
+    const distance=mesh.position.clone().sub(point).dot(normal)/toward.dot(normal);
+    if(!(distance>.05))return false;
+    const crossing=mesh.worldToLocal(point.clone().addScaledVector(toward,distance));
+    return Math.abs(crossing.x)<span/2&&crossing.y>0&&crossing.y<zone.height;
+  });
+}
+
+const lineGeometry=new CylinderGeometry(.023,.023,1,7);
 const lineMaterial=new MeshLambertMaterial({color:'#ffc559'});
 const up=new Vector3(0,1,0);
 
-// The moving rope belongs to the route, not to the opaque body batches.
-export function attachLine(bank:Bank,lane:Lane,belt:Vector3){
-  const rope=lane.belay;
-  if(!rope)return;
-  const a=bank.mesh.worldToLocal(lane.anchor.clone());
-  const b=bank.mesh.worldToLocal(belt);
+type RopeWall=Pick<Bank,'mesh'|'zone'>;
+function stretch(bank:RopeWall,rope:Mesh,from:Vector3,to:Vector3){
+  const a=bank.mesh.worldToLocal(from.clone());
+  const b=bank.mesh.worldToLocal(to.clone());
   rope.position.lerpVectors(a,b,.5);
   rope.scale.y=a.distanceTo(b);
   rope.quaternion.setFromUnitVectors(up,b.sub(a).normalize());
+}
+
+// Each lane has one climber's rope. It belongs to the route, not to the opaque
+// body batches. Nobody on it: it hangs to the floor, or is pulled down on lead.
+export function parkLine(bank:RopeWall,lane:Lane){
+  if(!lane.belay)return;
+  if(bank.zone.discipline==='lead')lane.belay.scale.y=0;
+  else stretch(bank,lane.belay,lane.anchor,lane.foot);
+}
+
+// Autobelays and top ropes run from the anchor down to the climber, so they
+// shorten on the way up. A leader trails the rope from the floor until lowered.
+export function attachLine(bank:RopeWall,lane:Lane,belt:Vector3,ascending:boolean){
+  if(!lane.belay)return;
+  const from=bank.zone.discipline==='lead'&&ascending?lane.foot:lane.anchor;
+  stretch(bank,lane.belay,from,belt);
 }

@@ -1,5 +1,5 @@
 import { MathUtils, OrthographicCamera, Vector2, Vector3 } from 'three';
-import type { GymLayout } from '../../shared/contract';
+import type { GymLayout, RoomPlan } from '../../shared/contract';
 
 const TAU = 2 * Math.PI;
 const homeAngle = Math.PI / 4;
@@ -10,7 +10,7 @@ const maxTilt = MathUtils.degToRad(88);
 const clamp = MathUtils.clamp;
 
 type View = { yaw:number; tilt:number; zoom:number; x:number; y:number; z:number };
-const home = (): View => ({ yaw:homeAngle, tilt:homeTilt, zoom:1, x:0, y:3.1, z:0 });
+const home = (x=0,z=0): View => ({ yaw:homeAngle, tilt:homeTilt, zoom:1, x, y:3.1, z });
 
 /** The pivot stays inside the floor plan. All distances here are in metres. */
 export class GymCamera {
@@ -21,12 +21,25 @@ export class GymCamera {
   private pixels = 1;
   private roomHeight = 1;
   private span = 1;
-  private readonly wallHeight:number;
+  private wallHeight=0;
+  /** Middle and half size of everything built. */
+  private area = { x:0, z:0, halfWidth:0, halfDepth:0 };
   private width = 1;
   private height = 1;
   constructor(private layout: GymLayout) {
-    this.wallHeight=Math.max(...layout.zones.map(z=>z.kind==='wall'?z.height:0));
-    this.span=Math.hypot(layout.width,layout.depth);
+    this.fit([]);
+  }
+
+  /** Frame the main hall and the given rooms. */
+  fit(rooms:RoomPlan[]) {
+    const {width,depth,zones}=this.layout;
+    const corners=[{x:-width/2,z:-depth/2},{x:width/2,z:depth/2},...rooms.flatMap(r=>r.outline)];
+    const xs=corners.map(p=>p.x),zs=corners.map(p=>p.z);
+    const left=Math.min(...xs),right=Math.max(...xs),back=Math.min(...zs),front=Math.max(...zs);
+    this.area={x:(left+right)/2,z:(back+front)/2,halfWidth:(right-left)/2,halfDepth:(front-back)/2};
+    this.wallHeight=Math.max(...[...zones,...rooms.flatMap(r=>r.zones)].map(z=>z.kind==='wall'?z.height:0));
+    this.span=Math.hypot(right-left,front-back);
+    this.resize(this.width,this.height);
   }
 
   private scale(tilt:number){
@@ -57,10 +70,10 @@ export class GymCamera {
   private shift(dx:number,dy:number) {
     const v=this.goal, c=Math.cos(v.yaw), s=Math.sin(v.yaw);
     const depth=dy*Math.sin(v.tilt);
-    const {width,depth:span}=this.layout;
-    v.x=clamp(v.x-dx*c-depth*s,-width/2,width/2);
+    const {x,z,halfWidth,halfDepth}=this.area;
+    v.x=clamp(v.x-dx*c-depth*s,x-halfWidth,x+halfWidth);
     v.y=clamp(v.y+dy*Math.cos(v.tilt),0,this.wallHeight);
-    v.z=clamp(v.z+dx*s-depth*c,-span/2,span/2);
+    v.z=clamp(v.z+dx*s-depth*c,z-halfDepth,z+halfDepth);
   }
 
   pan(dx:number,dy:number) {
@@ -77,7 +90,7 @@ export class GymCamera {
   }
 
   recenter() {
-    this.goal=home();
+    this.goal=home(this.area.x,this.area.z);
     this.goal.yaw+=TAU*Math.round((this.current.yaw-homeAngle)/TAU);
   }
 

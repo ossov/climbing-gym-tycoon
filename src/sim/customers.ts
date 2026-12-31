@@ -1,9 +1,11 @@
-import type { Activity, Archetype, Customer, GameState, GymLayout, Profile, Route, Vec2 } from '../shared/contract';
+import { zonesOf, type Activity, type Archetype, type Customer, type GameState, type GymLayout, type Profile, type Route,
+  type Vec2 } from '../shared/contract';
 import { BALANCE } from './balance';
 import { clockAt, TICKS_PER_MINUTE } from './clock';
 import { pick, random, randomInt } from './random';
 import { record } from './finance';
-import { pathAround } from './walking';
+import { arrivalRate, fairPrice, ROOM_IDS, ROOM_RULES, topPrice, visitorLimit } from './rooms';
+import { pathThrough } from './walking';
 
 const NAMES = ['Alex', 'Bo', 'Casey', 'Dani', 'Eli', 'Frankie', 'Gray', 'Harper', 'Indy', 'Jules', 'Kai', 'Lou',
   'Sylvie', 'Uri', 'Ada', 'Ash', 'Kat', 'Finn', 'Bea', 'Tess', 'Parker', 'Nico', 'Anya', 'Cleo',
@@ -26,6 +28,18 @@ function mood(p: Profile, delta: number) {
   p.satisfaction = Math.max(0, Math.min(100, p.satisfaction + delta));
 }
 
+/** Every kind of climber is equally likely until a room attracts more of one. */
+function newArchetype(s: GameState): number {
+  const weights = TYPES.map(kind => 1 + 0.75 * s.rooms.filter(id => ROOM_RULES[id].favours === kind).length);
+  let roll = random(s) * weights.reduce((a, b) => a + b, 0);
+  const index = weights.findIndex(w => (roll -= w) < 0);
+  return index < 0 ? TYPES.length - 1 : index;
+}
+
+/** Whether a wall is in a room built for this kind of climber. */
+const favourite = (kind: Archetype, zoneId: string) =>
+  ROOM_IDS.some(id => zoneId.startsWith(id + '-') && ROOM_RULES[id].favours === kind);
+
 function chooseProfile(s: GameState): Profile | undefined {
   const active = new Set(s.customers.map(c => c.id));
   const all = Object.values(s.profiles);
@@ -37,7 +51,7 @@ function chooseProfile(s: GameState): Profile | undefined {
   }
   if (all.length >= BALANCE.maxProfiles) return free.length ? pick(s, free) : undefined;
   const id = s.nextCustomerId++;
-  const index = randomInt(s, [0, TYPES.length - 1]);
+  const index = newArchetype(s);
   const first = NAMES[(id * 13) % NAMES.length];
   const name = first + ' ' + String.fromCharCode(65 + (Math.floor(id / NAMES.length) * 7 + id) % 26) + '.';
   return s.profiles[id] = {
@@ -64,14 +78,14 @@ function act(c: Customer, activity: Activity, ticks: number) {
 
 function idleSpot(s: GameState, layout: GymLayout, kind: 'rest' | 'reception') {
   const occupied = (spot: Vec2) => s.customers.some(c => c.destination.x === spot.x && c.destination.z === spot.z);
-  const spots = layout.zones.filter(z => z.kind === kind).flatMap(z =>
+  const spots = zonesOf(layout, s.rooms).filter(z => z.kind === kind).flatMap(z =>
     z.spots.filter(p => !occupied(p)).map(p => ({ id: z.id, point: p })));
   return spots.length ? pick(s, spots) : null;
 }
 
 function arrive(s: GameState, layout: GymLayout) {
-  const demand = Math.max(0, 1 - s.dayPassPrice / BALANCE.priceNobodyPays);
-  if (s.customers.length >= BALANCE.maxCustomers || random(s) >= BALANCE.arrivalsPerMinute / TICKS_PER_MINUTE * demand) return;
+  const demand = Math.max(0, 1 - s.dayPassPrice / topPrice(s));
+  if (s.customers.length >= visitorLimit(s) || random(s) >= arrivalRate(s) / TICKS_PER_MINUTE * demand) return;
   const desk = idleSpot(s, layout, 'reception');
   if (!desk) return;
   const p = chooseProfile(s);
@@ -103,7 +117,7 @@ function chooseRoute(s: GameState, layout: GymLayout, c: Customer) {
   let score = -Infinity;
   for (const r of s.routes) {
     if (r.pending || s.customers.some(other => other.routeId === r.id)) continue;
-    const preference = (r.id === p.project ? 1.8 : 0) + (p.kind === 'Comp kid' && r.zoneId === 'cave' ? 0.7 : 0);
+    const preference = (r.id === p.project ? 1.8 : 0) + ((p.kind === 'Comp kid' && r.zoneId === 'cave') || favourite(p.kind, r.zoneId) ? 0.7 : 0);
     const value = random(s) * 3.5 - Math.abs(r.grade - p.skill) * 0.56 + preference - Math.min(2, r.attempts * 0.025);
     if (value > score) { best = r; score = value; }
   }
@@ -112,7 +126,7 @@ function chooseRoute(s: GameState, layout: GymLayout, c: Customer) {
     mood(p, -3);
     return rest(s, layout, c);
   }
-  const wall = layout.zones.find(z => z.id === best.zoneId)!;
+  const wall = zonesOf(layout, s.rooms).find(z => z.id === best.zoneId)!;
   go(c, wall.id, wall.spots[best.lane]);
   c.routeId = best.id;
 }
@@ -142,7 +156,7 @@ function finish(s: GameState, layout: GymLayout, c: Customer) {
     s.cash += c.paidPrice;
     s.today.admissions++;
     s.today.income += c.paidPrice;
-    mood(p, Math.round((20 - c.paidPrice) / 4));
+    mood(p, Math.round((fairPrice(s) - c.paidPrice) / 4));
     record(s, 'income', c.name + ' checked in · +$' + c.paidPrice);
     chooseRoute(s, layout, c);
   } else if (c.activity === 'climbing') {
@@ -167,6 +181,12 @@ function finish(s: GameState, layout: GymLayout, c: Customer) {
     }
     p.skill = Math.min(8, p.skill + (r.grade >= p.skill - 1 ? 0.08 : 0.02));
   } else if (c.activity === 'resting') {
+    if (c.zoneId === 'cafe-rest' && random(s) < BALANCE.cafeOdds) {
+      const spent = randomInt(s, BALANCE.cafeSpend);
+      s.cash += spent;
+      s.today.sales += spent;
+      mood(p, 2);
+    }
     chooseRoute(s, layout, c);
   } else if (c.climbsLeft === 0) {
     go(c, null, layout.entrance);
@@ -180,7 +200,7 @@ export function updateCustomers(s: GameState, layout: GymLayout): void {
   s.customers = s.customers.filter(c => {
     if (closed && c.zoneId !== null) go(c, null, layout.entrance);
     if (c.activity === 'walking') {
-      c.waypoints ??= pathAround(c.position,c.destination,layout.obstacles);
+      c.waypoints ??= pathThrough(c.position, c.destination, layout);
       const next = c.waypoints[0] ?? c.destination;
       const dx = next.x - c.position.x, dz = next.z - c.position.z;
       c.direction.x = dx;

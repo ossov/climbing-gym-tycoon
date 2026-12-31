@@ -1,0 +1,154 @@
+import type { Footprint, RoomId, RoomPlan, Vec2, WallZone } from '../shared/contract';
+
+// The six expansion rooms. Every game has the same rooms in the same places.
+// Written in metres from the main hall's back left corner, then centred on the
+// hall. Each outline must stay convex: visitors walk straight lines inside it.
+
+type Point = [number, number];
+const HALL_CENTRE = { x: 14, z: 10 };
+const at = ([x, z]: Point): Vec2 => ({ x: x - HALL_CENTRE.x, z: z - HALL_CENTRE.z });
+const box = (left: number, back: number, right: number, front: number): Footprint => ({
+  left: left - HALL_CENTRE.x, right: right - HALL_CENTRE.x,
+  back: back - HALL_CENTRE.z, front: front - HALL_CENTRE.z,
+});
+
+interface WallSpec {
+  name: string;
+  from: Point;
+  to: Point;
+  lanes: number;
+  angle: WallZone['angle'];
+  height: number;
+  discipline?: WallZone['discipline'];
+  /** A point the climbing side looks at. Defaults to the middle of the room. */
+  towards?: Point;
+}
+
+interface RoomSpec {
+  id: RoomId;
+  name: string;
+  via: RoomId | null;
+  outline: Point[];
+  door: [Point, Point];
+  glass: [Point, Point][];
+  walls: WallSpec[];
+  rest: { name: string; spots: Point[] };
+  obstacles: Footprint[];
+}
+
+function wall(id: string, spec: WallSpec, middle: Vec2): WallZone {
+  const from = at(spec.from), to = at(spec.to);
+  const x = (from.x + to.x) / 2, z = (from.z + to.z) / 2;
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  let nx = -(to.z - from.z) / length, nz = (to.x - from.x) / length;
+  const target = spec.towards ? at(spec.towards) : middle;
+  if (nx * (target.x - x) + nz * (target.z - z) < 0) { nx = -nx; nz = -nz; }
+  const out = spec.angle === 'overhang' ? 2.2 : 1.35;
+  return {
+    id, name: spec.name, kind: 'wall', angle: spec.angle, discipline: spec.discipline ?? 'boulder',
+    height: spec.height, facing: '+z', turn: Math.atan2(nx, nz), x, z, width: length - 0.12, depth: 4,
+    spots: Array.from({ length: spec.lanes }, (_, lane) => {
+      const along = ((lane + 0.5) / spec.lanes - 0.5) * (length - 0.12);
+      return { x: x + along * nz + out * nx, z: z - along * nx + out * nz };
+    }),
+  };
+}
+
+function room(spec: RoomSpec): RoomPlan {
+  const outline = spec.outline.map(at);
+  const middle = {
+    x: outline.reduce((n, p) => n + p.x, 0) / outline.length,
+    z: outline.reduce((n, p) => n + p.z, 0) / outline.length,
+  };
+  return {
+    id: spec.id, name: spec.name, via: spec.via, outline,
+    door: { from: at(spec.door[0]), to: at(spec.door[1]) },
+    glass: spec.glass.map(([from, to]) => ({ from: at(from), to: at(to) })),
+    obstacles: spec.obstacles,
+    zones: [
+      ...spec.walls.map((w, i) => wall(spec.id + '-' + (i + 1), w, middle)),
+      { id: spec.id + '-rest', name: spec.rest.name, kind: 'rest', ...middle, width: 4, depth: 4, spots: spec.rest.spots.map(at) },
+    ],
+  };
+}
+
+export const ROOMS: RoomPlan[] = [
+  room({
+    id: 'kids', name: 'Kids’ corner', via: null,
+    outline: [[28, 13], [36, 13], [39, 16], [39, 19], [36, 22], [30, 22], [28, 20]],
+    door: [[28, 15.6], [28, 17.2]],
+    glass: [[[28, 13], [36, 13]], [[39, 19], [36, 22]], [[36, 22], [30, 22]], [[30, 22], [28, 20]]],
+    walls: [
+      { name: 'Little slab', from: [36, 13], to: [39, 16], lanes: 2, angle: 'slab', height: 3.6 },
+      { name: 'Animal wall', from: [39, 16], to: [39, 19], lanes: 1, angle: 'vertical', height: 3.6 },
+    ],
+    rest: { name: 'Kids’ corner', spots: [[30, 14.6], [31.4, 19.4], [33.6, 20.6]] },
+    obstacles: [box(31.6, 15.6, 33.4, 17)],
+  }),
+  room({
+    id: 'cafe', name: 'Café', via: null,
+    outline: [[3, 20], [17, 20], [17, 25], [13, 29], [7, 29], [3, 25]],
+    door: [[10.4, 20], [12.5, 20]],
+    glass: [[[17, 20], [17, 25]], [[17, 25], [13, 29]], [[13, 29], [7, 29]], [[7, 29], [3, 25]], [[3, 25], [3, 20]]],
+    walls: [],
+    rest: {
+      name: 'Café',
+      spots: [[5.5, 25], [7.7, 25], [8.9, 26.2], [11.1, 26.2], [12.5, 24.2], [14.7, 24.2], [6.2, 22.6], [8.2, 22.6]],
+    },
+    obstacles: [box(5, 21, 9.5, 22), box(6, 24.4, 7.2, 25.6), box(9.4, 25.6, 10.6, 26.8), box(13, 23.6, 14.2, 24.8)],
+  }),
+  room({
+    id: 'garden', name: 'Boulder garden', via: null,
+    outline: [[14, 0], [14, -7], [18, -12], [29, -12], [29, 0]],
+    door: [[22.6, 0], [24.6, 0]],
+    glass: [[[14, 0], [14, -1]], [[28, -12], [29, -12]], [[29, -12], [29, 0]], [[29, 0], [28, 0]]],
+    walls: [
+      { name: 'Garden wall', from: [14, -1], to: [14, -7], lanes: 1, angle: 'vertical', height: 4.8 },
+      { name: 'The prow', from: [14, -7], to: [18, -12], lanes: 1, angle: 'overhang', height: 4.8 },
+      { name: 'Long slab', from: [18, -12], to: [28, -12], lanes: 2, angle: 'slab', height: 4.8 },
+      { name: 'Island front', from: [18.8, -5.2], to: [22.2, -5.2], lanes: 1, angle: 'vertical', height: 4, towards: [20.5, 0] },
+      { name: 'Island back', from: [18.8, -5.2], to: [22.2, -5.2], lanes: 1, angle: 'vertical', height: 4, towards: [20.5, -12] },
+    ],
+    rest: { name: 'Boulder garden', spots: [[16.5, -2], [26, -3.5], [27, -7], [24.3, -6.3], [25, -8.8]] },
+    obstacles: [box(18.7, -5.7, 22.3, -4.7)],
+  }),
+  room({
+    id: 'comp', name: 'Competition wing', via: null,
+    outline: [[28, 0], [41, 0], [43, 4], [43, 9], [39, 13], [28, 13]],
+    door: [[28, 2.75], [28, 4.7]],
+    glass: [[[28, 0], [41, 0]], [[39, 13], [28, 13]]],
+    walls: [
+      { name: 'Qualifier', from: [41, 0], to: [43, 4], lanes: 1, angle: 'vertical', height: 5.8 },
+      { name: 'Finals wall', from: [43, 4], to: [43, 9], lanes: 1, angle: 'overhang', height: 5.8 },
+      { name: 'Coordination slab', from: [43, 9], to: [39, 13], lanes: 2, angle: 'slab', height: 5.8 },
+    ],
+    rest: { name: 'Competition stands', spots: [[31, 3], [31.5, 9.2], [34.3, 6.5], [33.8, 11.2], [36.4, 2.6]] },
+    obstacles: [box(30, 5.2, 33.5, 8)],
+  }),
+  room({
+    id: 'training', name: 'Training room', via: 'comp',
+    outline: [[29, 0], [29, -10], [38, -10], [41, -6], [41, 0]],
+    door: [[34, 0], [36, 0]],
+    glass: [[[29, 0], [29, -10]], [[29, -10], [38, -10]], [[41, -1], [41, 0]], [[41, 0], [29, 0]]],
+    walls: [
+      { name: 'System board', from: [38, -10], to: [41, -6], lanes: 1, angle: 'overhang', height: 4.4 },
+      { name: 'Power board', from: [41, -6], to: [41, -1], lanes: 1, angle: 'overhang', height: 4.4 },
+    ],
+    rest: { name: 'Training room', spots: [[31.8, -3], [31.8, -6], [33.9, -6.6], [35.8, -8.4]] },
+    obstacles: [box(29.6, -8, 30.6, -4), box(33, -8.6, 34.8, -7.6)],
+  }),
+  room({
+    id: 'tower', name: 'Rope tower', via: null,
+    outline: [[0, 9], [-4, 6], [-9, 6], [-13, 10], [-13, 16], [-9, 20], [0, 20]],
+    door: [[0, 17.1], [0, 19.2]],
+    glass: [[[0, 9], [-4, 6]], [[-9, 20], [0, 20]]],
+    walls: [
+      { name: 'Tower north', from: [-4, 6], to: [-9, 6], lanes: 2, angle: 'vertical', height: 12, discipline: 'topRope' },
+      { name: 'Tower prow', from: [-9, 6], to: [-13, 10], lanes: 1, angle: 'overhang', height: 12, discipline: 'lead' },
+      { name: 'Tower west', from: [-13, 10], to: [-13, 16], lanes: 2, angle: 'vertical', height: 12, discipline: 'autobelay' },
+      { name: 'Tower roof', from: [-13, 16], to: [-9, 20], lanes: 1, angle: 'overhang', height: 12, discipline: 'lead' },
+    ],
+    rest: { name: 'Rope tower', spots: [[-4, 11], [-4, 14], [-5.5, 17.6], [-7, 13]] },
+    obstacles: [box(-3.2, 11.4, -2.2, 14.6)],
+  }),
+];

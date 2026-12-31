@@ -2,7 +2,7 @@ import {
   Raycaster, Scene, Vector2, Vector3,
   WebGLRenderer,
 } from 'three';
-import type { CreateWorld } from '../shared/contract';
+import type { CreateWorld, RoomId } from '../shared/contract';
 import { illuminate } from './lighting';
 import { controls, GymCamera } from './orbit/camera';
 import { alpine } from './orbit/alpine';
@@ -12,7 +12,9 @@ import { labels } from './orbit/labels';
 import { gymFloor, valley, windows } from './orbit/setting';
 import { decor, pickFurniture } from './orbit/decor';
 import { wallFade } from './orbit/fade';
-import { wallBank } from './orbit/wall';
+import { behindWall, wallBank } from './orbit/wall';
+import { buildRoom } from './orbit/rooms';
+import { releaseBatches } from './orbit/solids';
 
 export const createWorld:CreateWorld = (container, layout) => {
   const scene=new Scene();
@@ -27,16 +29,48 @@ export const createWorld:CreateWorld = (container, layout) => {
   const landscape=valley(layout);
   const renderValley=alpine(renderer);
   const room=decor();
-  scene.add(gymFloor(layout),landscape.group,room);
+  let floor=gymFloor(layout);
+  scene.add(floor,landscape.group,room);
   const banks=layout.zones.filter(w=>w.kind==='wall').map(wallBank);
   const fairy=stringLights(banks);
-  const panes=windows(layout);
+  let panes=windows(layout);
   for(const wall of [...banks,...panes])scene.add(wall.mesh);
   scene.add(fairy.group,fairy.desk);
-  const fades=[...banks.map(b=>b.fade),...panes.map(wallFade),
-    wallFade({mesh:fairy.group,normal:new Vector3(0,0,1)})];
+  const lasting=[...banks.map(b=>b.fade),wallFade({mesh:fairy.group,normal:new Vector3(0,0,1)})];
+  let paneFades=panes.map(wallFade);
   const guests=crowd(banks);
   scene.add(guests.mesh);
+
+  const opened:RoomId[]=[];
+  const furniture=[room];
+  /** Add newly built rooms, and open the hall up to them. */
+  function expand(ids:readonly RoomId[]){
+    const first=lastTick<0;
+    for(const id of ids){
+      const plan=layout.rooms.find(r=>r.id===id);
+      if(!plan||opened.includes(id))continue;
+      opened.push(id);
+      const built=buildRoom(plan,layout);
+      scene.add(built.group);
+      banks.push(...built.banks);
+      lasting.push(...built.fades);
+      furniture.push(built.furniture);
+    }
+    const plans=layout.rooms.filter(r=>opened.includes(r.id));
+    for(const pane of panes)releaseBatches(pane.mesh);
+    releaseBatches(floor);
+    floor=gymFloor(layout,plans);
+    panes=windows(layout,plans);
+    paneFades=panes.map(wallFade);
+    scene.add(floor,...panes.map(p=>p.mesh));
+    // This board hangs where the tower's doorway goes.
+    const board=room.getObjectByName('events-board');
+    if(board)board.visible=!opened.includes('tower');
+    landscape.clear(plans);
+    camera.fit(plans);
+    camera.recenter();
+    if(first)camera.update(10);
+  }
 
   let width=0,height=0;
   let selected:number|null=null,highlighted:string|null=null,dialogue=true;
@@ -60,6 +94,7 @@ export const createWorld:CreateWorld = (container, layout) => {
   new ResizeObserver(resize).observe(container);
   resize();
 
+  const hidden=(p:Vector3)=>behindWall(banks,p,camera.eye.getWorldDirection(new Vector3()).negate());
   function clearHover(){hoverCustomer=null;hoverRoute=null;}
   function pick(p:Vector2,click:boolean){
     clearHover();
@@ -72,9 +107,9 @@ export const createWorld:CreateWorld = (container, layout) => {
       if(click)select(hoverCustomer);
       return true;
     }
-    const furniture=!hoverRoute?pickFurniture(room,ray):null;
-    if(furniture){
-      if(click){select(null);fixture=furniture;}
+    const item=hoverRoute?null:furniture.map(f=>pickFurniture(f,ray)).find(Boolean)??null;
+    if(item){
+      if(click){select(null);fixture=item;}
       return true;
     }
     if(!hoverRoute){
@@ -83,7 +118,7 @@ export const createWorld:CreateWorld = (container, layout) => {
         if(!bank.fade.interactive)continue;
         for(const [id,lane] of bank.lanes){
           const first=ray.intersectObject(lane.mesh)[0];
-          if(first&&first.distance<best){best=first.distance;hoverRoute=id;}
+          if(first&&first.distance<best&&!hidden(first.point)){best=first.distance;hoverRoute=id;}
         }
       }
       // Small holds still need a comfortable touch target at room scale.
@@ -92,7 +127,7 @@ export const createWorld:CreateWorld = (container, layout) => {
         for(const bank of banks)if(bank.fade.interactive){
           for(const [id,lane] of bank.lanes)for(const hold of lane.holds){
             const d=overlay.screen(hold).distanceTo(p);
-            if(d<best){best=d;hoverRoute=id;}
+            if(d<best&&!hidden(hold)){best=d;hoverRoute=id;}
           }
         }
       }
@@ -108,16 +143,18 @@ export const createWorld:CreateWorld = (container, layout) => {
   return {
     render(state,dt){
       if(!width||!height)return;
+      const grew=state.rooms.length>opened.length;
+      if(grew)expand(state.rooms);
       camera.update(dt);
       camera.eye.getWorldDirection(towardEye).negate();
-      let changed=false;
+      let changed=grew;
       for(const route of state.routes){
         if(banks.find(w=>w.zone.id===route.zoneId)?.sync(route))changed=true;
       }
       const {day,lamps}=updateLight(state.tick,changed);
       const pixels=height*camera.eye.zoom/(camera.eye.top-camera.eye.bottom);
       fairy.update(lamps,pixels);
-      for(const fade of fades)fade.update(towardEye,dt);
+      for(const fade of [...lasting,...paneFades])fade.update(towardEye,dt);
       landscape.update(towardEye,day);
       if(state.tick!==lastTick||!state.speed)time=lastTick=state.tick;
       else time=Math.min(lastTick+.99,time+dt*10*state.speed);
@@ -125,10 +162,12 @@ export const createWorld:CreateWorld = (container, layout) => {
       overlay.begin();
       if(fixture)overlay.fixture(fixture.name,fixture.point);
       guests.draw(state,time,dt,(g,feet,head)=>{
-        overlay.customer(g,feet,head,g.id===(hoverCustomer??selected),
+        const active=g.id===(hoverCustomer??selected);
+        if(!active&&hidden(head))return;
+        overlay.customer(g,feet,head,active,
           dialogue&&g.speechUntil>state.tick&&g.id!==selected);
       });
-      overlay.routes(banks,hoverRoute??highlighted);
+      overlay.routes(banks,hoverRoute??highlighted,hidden);
       renderValley(towardEye,width/height,state.tick);
       renderer.render(scene,camera.eye);
     },

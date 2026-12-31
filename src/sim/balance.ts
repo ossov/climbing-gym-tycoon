@@ -20,4 +20,6 @@ export const BALANCE = {
   climbMinutes: [7, 13],
   restMinutes: [3, 8],
   climbsPerVisit: [2, 6],
+  cafeOdds: 0.7,
+  cafeSpend: [3, 8],
 } as const;

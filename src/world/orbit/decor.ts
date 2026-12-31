@@ -202,8 +202,8 @@ function training(b:Solids,signs:Group){
     b.rod(col,v(x,1.877,.54),v(x+.083,.689,.54),.04);
     b.rod(col,v(x-.083,.689,.54),v(x+.083,.689,.54),.04);
   }
-  b.box(green,24.383,.994,.091,3.442,.642,.12);
-  imprint(signs,'WARM UP',24.383,.994,.16,2.64,ivory);
+  b.box(green,24.383,3.1,.091,3.442,.642,.12);
+  imprint(signs,'WARM UP',24.383,3.1,.16,2.64,ivory);
 }
 
 export function decor(){
@@ -233,6 +233,7 @@ export function decor(){
   imprint(group,'RENTALS',21.363,1.636,19.405,1.498,ivory);
   b.box(cedar,21.363,1.416,19.354,.091,.324,.083);
   const news=new Group(),board=new Solids();
+  news.name='events-board';
   board.name='Local events';
   board.box(edge,0,1.589,0,2.782,1.99,.143);
   board.box(cedar,0,1.59,.084,2.562,1.741,.037);

@@ -34,6 +34,11 @@ export interface WallZone extends ZoneBase {
   height: number;
   /** Direction the climbing surface faces. */
   facing: '+x' | '+z';
+  /**
+   * For walls at any other angle: radians around y, where 0 faces +z and a quarter turn faces +x.
+   * When set, it replaces `facing`, x and z are the middle of the wall's foot, and width is its length.
+   */
+  turn?: number;
 }
 
 export interface FloorZone extends ZoneBase {
@@ -46,8 +51,35 @@ export interface GymLayout {
   width: number;
   depth: number;
   entrance: Vec2;
+  /** Zones and furniture of the main hall, which every game starts with. */
   zones: Zone[];
   obstacles: Footprint[];
+  /** Every expansion room, built or not. `GameState.rooms` says which are open. */
+  rooms: RoomPlan[];
+}
+
+export type RoomId = 'kids' | 'cafe' | 'garden' | 'training' | 'tower' | 'comp';
+
+export interface Edge { from: Vec2; to: Vec2 }
+
+export interface RoomPlan {
+  id: RoomId;
+  name: string;
+  /** Floor corners in order. Must be convex, because visitors walk straight lines inside a room. */
+  outline: Vec2[];
+  /** The only way in, on the edge shared with `via`. */
+  door: Edge;
+  /** The room this one is entered from; null is the main hall. */
+  via: RoomId | null;
+  /** Outer edges without a climbing wall. */
+  glass: Edge[];
+  zones: Zone[];
+  obstacles: Footprint[];
+}
+
+/** Zones in the main hall and the given rooms. Leave out `rooms` for every zone in the plan. */
+export function zonesOf(layout: GymLayout, rooms?: readonly RoomId[]): Zone[] {
+  return [...layout.zones, ...layout.rooms.filter((r) => !rooms || rooms.includes(r.id)).flatMap((r) => r.zones)];
 }
 
 export interface Footprint { left: number; right: number; back: number; front: number }
@@ -111,6 +143,10 @@ export interface DayBook {
   income: number;
   resets: number;
   operations: number;
+  /** Café takings. */
+  sales: number;
+  /** One-off spending on new rooms. */
+  building: number;
   sends: number;
 }
 
@@ -132,6 +168,8 @@ export interface GameState {
   customers: Customer[];
   profiles: Record<number, Profile>;
   routes: Route[];
+  /** Open expansion rooms, in the order they were built. */
+  rooms: RoomId[];
   today: DayBook;
   history: DayBook[];
   events: GymEvent[];
@@ -147,7 +185,8 @@ export type PlayerId = 'p1' | 'p2';
 export type Command =
   | { type: 'setSpeed'; playerId: PlayerId; speed: Speed; version?: number }
   | { type: 'setDayPassPrice'; playerId: PlayerId; price: number; version?: number }
-  | { type: 'resetRoute'; playerId: PlayerId; routeId: string; version: number; grade: number; colour: string };
+  | { type: 'resetRoute'; playerId: PlayerId; routeId: string; version: number; grade: number; colour: string }
+  | { type: 'buildRoom'; playerId: PlayerId; room: RoomId };
 
 // ---------- World view: implemented by src/world ----------
 

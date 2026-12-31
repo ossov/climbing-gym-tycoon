@@ -10,7 +10,7 @@ const pair=()=>[v(),v()] as const;
 const up=v(0,1,0);
 export function matHeight(x:number,z:number){
   const u=x+centreX,w=z+centreZ;
-  return (u<4.68&&w<16.8)||(w<4.9&&u<23)?.207:0;
+  return u>=0&&w>=0&&((u<4.68&&w<16.8)||(w<4.9&&u<23))?.207:0;
 }
 
 // Body coordinates face +Z. The origin is on the floor between the shoes.

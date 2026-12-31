@@ -1,6 +1,7 @@
 import { initialRoutes } from '../sim/routes';
 import { HOLD_COLOURS } from '../shared/palette';
 import type { GameState } from '../shared/contract';
+import { ROOM_IDS, ROOM_RULES, roomRoutes } from '../sim/rooms';
 
 const format = 1;
 const slot = 'highline.gym.1';
@@ -11,7 +12,17 @@ export function encodeSave(state: Readonly<GameState>) {
 export function decodeSave(json: string): GameState {
   const data = JSON.parse(json);
   const state: GameState = data?.state;
-  const routes=initialRoutes();
+  // Saves from before expansion rooms have none, and no café or building totals.
+  if(state) {
+    state.rooms ??= [];
+    for(const book of [state.today,...(Array.isArray(state.history)?state.history:[])])if(book){book.sales ??= 0;book.building ??= 0;}
+  }
+  const rooms=state?.rooms;
+  if(!Array.isArray(rooms) || rooms.some((id,i)=>!ROOM_IDS.includes(id) || rooms.indexOf(id)!==i ||
+    (ROOM_RULES[id].requires && !rooms.slice(0,i).includes(ROOM_RULES[id].requires!)))) {
+    throw new Error('Incompatible or incomplete gym save');
+  }
+  const routes=[...initialRoutes(),...rooms.flatMap(roomRoutes)];
   if(data?.format !== format || !state || !Number.isSafeInteger(state.tick) || state.tick < 0 ||
     ![0,1,2,4].includes(state.speed) || !Number.isFinite(state.cash) || !Number.isInteger(state.rng) ||
     !Number.isSafeInteger(state.dayPassPrice) || !Array.isArray(state.routes) ||

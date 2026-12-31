@@ -1,4 +1,4 @@
-import type { Customer, GymLayout, Route, Vec2 } from '../shared/contract';
+import { zonesOf, type Customer, type GymLayout, type Route, type Vec2 } from '../shared/contract';
 
 const same = (a: Vec2, b: Vec2) => a.x === b.x && a.z === b.z;
 const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -6,7 +6,7 @@ const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 // Coordinates in the original 24 × 18 save are relative to its old centre.
 // Retarget only obsolete reservations. Never mutate the simulation's snapshot.
 export function fitVisitors(guests: Customer[], hall: GymLayout, routes: Route[]): Customer[] {
-  const destinations = new Map(hall.zones.map(z => [z.id, z.spots]));
+  const destinations = new Map(zonesOf(hall).map(z => [z.id, z.spots]));
   const overflow=(g:Customer)=>g.zoneId==='rail' && g.destination.z<0;
   const assigned=(g:Customer)=>g.zoneId ? destinations.get(g.zoneId) : [hall.entrance];
   const current=(g:Customer)=>assigned(g)?.some(p=>same(p,g.destination));
@@ -27,7 +27,7 @@ export function fitVisitors(guests: Customer[], hall: GymLayout, routes: Route[]
     if (!target) return g;
     reserved.push(target);
     const {x,z}=g.position;
-    const blocked=hall.obstacles.some(o => x>o.left && x<o.right && z>o.back && z<o.front);
+    const blocked=[...hall.obstacles,...hall.rooms.flatMap(r=>r.obstacles)].some(o => x>o.left && x<o.right && z>o.back && z<o.front);
     const position = g.activity==='walking' && !blocked ? g.position : {...target};
     const {waypoints: _previousPath, ...visitor}=g;
     return {...visitor, position, destination:{...target}};
