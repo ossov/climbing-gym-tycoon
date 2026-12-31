@@ -50,7 +50,7 @@ Every game has the same six rooms, in the same places, at the same starting pric
 - `src/world/orbit/rooms.ts` draws plain placeholder rooms, to be replaced with real models.
 - The training room has hangboards, pull-up bars, squat racks, dumbbells and benches instead of climbing walls. Visitors sometimes train instead of climbing, gym bros most of all. A session makes them stronger and counts as one climb of their visit. `src/world/orbit/training.ts` models the equipment and `train` in `pose.ts` moves the people.
 - Redesigning a room is safe for saves: `upgradeRooms` in `saves.ts` keeps routes whose id and name still match, adds the new ones, and sends climbers on lost routes home.
-- Competition walls use `style: 'comp'`: pale panels, large volumes and round macros.
+- The boulder garden and competition walls are folded surfaces modelled on photos of real gyms. `src/world/rooms.ts` lists each run's fold lines, angles and colours, `src/world/folds.ts` joins them, and `src/world/orbit/folded.ts` draws them. Competition walls also use `style: 'comp'`: pale grey, a coloured band on top, large volumes and round macros.
 - `WallZone.turn` sets a wall at any angle. Main hall walls still use `facing`.
 - Moving a wall, lane or doorway changes gameplay and can break saves, so agree on it first. `tests/rooms.test.ts` checks the plan.
 
