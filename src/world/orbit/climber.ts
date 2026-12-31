@@ -13,7 +13,7 @@ import { accessories, seatOffset } from './breaks';
 import { watch, type OnWall } from './spectators';
 import { hostMotion, visitorPose, type VisitorPose } from './visitor';
 import type { Conversation } from './social';
-import { attachLine, type Bank } from './wall';
+import { attachLine, parkLine, type Bank } from './wall';
 
 const host={...design(0),shirt:'#236155',pants:'#304744'};
 const shade=new MeshBasicMaterial({color:'#3a2223',transparent:true,opacity:.24,depthWrite:false});
@@ -92,7 +92,7 @@ function actor(d:Design,batch:BatchedMesh){
   }
   function draw(p:VisitorPose,blend:number){
     // Take the short way around corners. Wall contacts need an exact facing.
-    if(yaw===undefined||((p.f.climbing||p.rope)&&p.technique!=='read')||p.technique==='fist bump')yaw=p.yaw;
+    if(yaw===undefined||p.technique==='training'||((p.f.climbing||p.rope)&&p.technique!=='read')||p.technique==='fist bump')yaw=p.yaw;
     else yaw+=Math.atan2(Math.sin(p.yaw-yaw),Math.cos(p.yaw-yaw))*blend;
     rig.root.rotation.y=yaw;
     rig.root.position.copy(p.base);
@@ -120,22 +120,30 @@ export function crowd(banks:Bank[]){
   const mesh=new Group();
   const byId=new Map(banks.map(bank=>[bank.zone.id,bank]));
   const guests=new Map<number,ReturnType<typeof actor>>();
-  const capacity=32;
+  // Grow the expensive body buffers only when an expansion fills up.
+  let capacity=32;
+  const maxGuests=96;
   // Includes the desk host. Reserve space for the largest wardrobe and
   // compact vacated ranges only when another arrival needs the space.
   const bodies=new BatchedMesh(capacity*20,capacity*30000,0,paint);
   bodies.frustumCulled=false;bodies.perObjectFrustumCulled=false;
   bodies.sortObjects=false;bodies.receiveShadow=true;
   const reception=actor(host,bodies);
-  const shadows=new InstancedMesh(new CircleGeometry(.5,14).rotateX(-Math.PI/2),shade,capacity);
-  const powder=new InstancedMesh(new IcosahedronGeometry(.016,0),chalk,capacity*10);
+  const shadows=new InstancedMesh(new CircleGeometry(.5,14).rotateX(-Math.PI/2),shade,maxGuests);
+  const powder=new InstancedMesh(new IcosahedronGeometry(.016,0),chalk,maxGuests*10);
   shadows.frustumCulled=powder.frustumCulled=false;
-  const props=accessories();
+  const props=accessories(maxGuests);
   mesh.add(bodies,shadows,powder,props.batch);
   const matrix=new Matrix4();
 
   function draw(state:Readonly<GameState>,time:number,dt:number,mark:Mark,chat?:Conversation){
     const {customers}=state;
+    if(byId.size!==banks.length)for(const b of banks)byId.set(b.zone.id,b);
+    if(customers.length+1>capacity){
+      capacity=Math.ceil((customers.length+1)/32)*32;
+      bodies.setInstanceCount(capacity*20);
+      bodies.setGeometrySize(capacity*30000,0);
+    }
     for(const [id,model] of guests){
       const profile=state.profiles[id];
       if(!customers.some(g=>g.id===id)||profile?.look!==model.design.seed||profile.kind!==model.design.role){
@@ -143,8 +151,7 @@ export function crowd(banks:Bank[]){
       }
     }
     for(const bank of banks)for(const lane of bank.lanes.values()){
-      if(lane.parked)attachLine(bank,lane,lane.parked);
-      else if(lane.belay)lane.belay.scale.y=0;
+      parkLine(bank,lane);
     }
     shadows.count=powder.count=0;
     const blend=1-Math.exp(-dt*18*state.speed);
@@ -164,9 +171,9 @@ export function crowd(banks:Bank[]){
       const p=guest.sample(g,time,dt,state,targets,bank,chat);
       const {crown,belt,dust,root}=guest.draw(p,blend);
       if(climbing&&bank)targets.push({g,point:belt.clone().lerp(crown,.48),facing:bank.zone.facing});
-      if(p.carry)props.add(root,p);
+      if(p.carry||p.load)props.add(root,p);
       const lane=bank?.lanes.get(g.routeId??'');
-      if(bank&&lane&&p.rope)attachLine(bank,lane,belt);
+      if(bank&&lane&&p.rope)attachLine(bank,lane,belt,g.activity==='climbing');
       if(dust)for(let i=0;i<10;i++){
         const t=(time*.09+i*.372)%1,r=p.f.dust*(1-t);
         matrix.makeScale(r,r,r).setPosition(dust.x+.203*t*Math.cos(i*4),dust.y+.29*t,dust.z+.145*t*Math.sin(i*3));

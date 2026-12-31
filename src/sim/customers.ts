@@ -1,9 +1,10 @@
-import type { Activity, Archetype, Customer, GameState, GymLayout, Profile, Route, Vec2 } from '../shared/contract';
+import { zonesOf, type Activity, type Archetype, type Customer, type GameState, type GymLayout, type Profile, type Route,
+  type Vec2 } from '../shared/contract';
+import { holdType } from '../shared/holds';
 import { BALANCE } from './balance';
 import { clockAt, TICKS_PER_MINUTE } from './clock';
 import { pick, random, randomInt } from './random';
 import { record } from './finance';
-import { pathAround } from './walking';
 import { afterClimb, oneLiner, updateTalk } from './dialogue';
 import { exertion, inLine } from './turns';
 import { demandAt, noteArrival, scheduledGuest } from './attendance';
@@ -12,8 +13,10 @@ import { crewAttempt } from './gymLife/crews';
 import { meetup } from './gymLife/meetups';
 import { lifeOf, visitOf } from './gymLife/personality';
 import { finishAttempt, startAttempt } from './gymLife/projects';
-import { finishBreak, needs } from './gymLife/needs';
+import { finishBreak, finishTraining, needs } from './gymLife/needs';
 import { bond, distance, nextInLine, rememberAttempt, returningFriend, witness } from './relationships';
+import { arrivalRate, fairPrice, ROOM_RULES, topPrice, visitorLimit } from './rooms';
+import { pathThrough } from './walking';
 
 const NAMES = ['Alex', 'Bo', 'Casey', 'Dani', 'Eli', 'Frankie', 'Gray', 'Harper', 'Indy', 'Jules', 'Kai', 'Lou',
   'Sylvie', 'Uri', 'Ada', 'Ash', 'Kat', 'Finn', 'Bea', 'Tess', 'Parker', 'Nico', 'Anya', 'Cleo',
@@ -21,6 +24,14 @@ const NAMES = ['Alex', 'Bo', 'Casey', 'Dani', 'Eli', 'Frankie', 'Gray', 'Harper'
 const TYPES: Archetype[] = ['Beginner', 'Gym bro', 'Comp kid', 'Regular', 'Veteran'];
 function mood(p: Profile, delta: number) {
   p.satisfaction = Math.max(0, Math.min(100, p.satisfaction + delta));
+}
+
+/** Every kind of climber is equally likely until a room attracts more of one. */
+function newArchetype(s: GameState): number {
+  const weights = TYPES.map(kind => 1 + 0.75 * s.rooms.filter(id => ROOM_RULES[id].favours === kind).length);
+  let roll = random(s) * weights.reduce((a, b) => a + b, 0);
+  const index = weights.findIndex(w => (roll -= w) < 0);
+  return index < 0 ? TYPES.length - 1 : index;
 }
 
 function chooseProfile(s: GameState): Profile | undefined {
@@ -45,7 +56,7 @@ function chooseProfile(s: GameState): Profile | undefined {
   }
   if (all.length >= BALANCE.maxProfiles) return returning.length ? pick(s, returning) : undefined;
   const id = s.nextCustomerId++;
-  const index = randomInt(s, [0, TYPES.length - 1]);
+  const index = newArchetype(s);
   const first = NAMES[(id * 13) % NAMES.length];
   const name = first + ' ' + String.fromCharCode(65 + (Math.floor(id / NAMES.length) * 7 + id) % 26) + '.';
   return s.profiles[id] = {
@@ -83,8 +94,8 @@ function act(c: Customer, activity: Activity, ticks: number) {
 
 function arrive(s: GameState, layout: GymLayout) {
   const {day,hour}=clockAt(s.tick);
-  const demand = Math.max(0, 1 - s.dayPassPrice / BALANCE.priceNobodyPays)*demandAt(day,hour);
-  if (s.customers.length >= BALANCE.maxCustomers || random(s) >= BALANCE.arrivalsPerMinute / TICKS_PER_MINUTE * demand) return;
+  const demand = Math.max(0, 1 - s.dayPassPrice / topPrice(s))*demandAt(day,hour);
+  if (s.customers.length >= visitorLimit(s) || random(s) >= arrivalRate(s) / TICKS_PER_MINUTE * demand) return;
   const desks=freeSpots(s,layout,'reception');
   if(!desks.length)return;
   const desk=pick(s,desks);
@@ -107,7 +118,7 @@ function arrive(s: GameState, layout: GymLayout) {
 }
 
 function takeTurn(layout:GymLayout,c:Customer,r:Route){
-  const wall=layout.zones.find(z=>z.id===r.zoneId)!;
+  const wall=zonesOf(layout).find(z=>z.id===r.zoneId)!;
   go(c,wall.id,wall.spots[r.lane]);
   c.routeId=r.id;
   if(c.visit)c.visit.intent='turn';
@@ -139,6 +150,9 @@ function chooseActivity(s:GameState,layout:GymLayout,c:Customer){
       v.intent=choice.intent;
       if(choice.companion!==undefined)v.companion=choice.companion;
       return;
+    case 'train':
+      go(c,choice.spot.id,choice.spot.point);
+      return;
     case 'climb':
       takeTurn(layout,c,choice.route);
       v.intent=choice.intent;
@@ -155,8 +169,9 @@ function watchAttempt(s:GameState,c:Customer,other:Customer){
   act(c,'resting',other.ticksLeft+BALANCE.social.waitTicks);
 }
 
-function reach(s: GameState, c: Customer) {
+function reach(s: GameState, layout: GymLayout, c: Customer) {
   const p = s.profiles[c.id];
+  const zone = zonesOf(layout, s.rooms).find(z => z.id === c.zoneId);
   if (c.zoneId === 'desk') {
     act(c, 'checkingIn', BALANCE.checkInMinutes * TICKS_PER_MINUTE);
     c.direction = { x: 0, z: -1 };
@@ -198,6 +213,9 @@ function reach(s: GameState, c: Customer) {
     if(watcher)watchAttempt(s,watcher,c);
     r.attempts++;
     oneLiner(s, c, 'start');
+  } else if (zone?.kind === 'training') {
+    act(c, 'training', randomInt(s, BALANCE.trainMinutes) * TICKS_PER_MINUTE);
+    c.direction = { x: Math.sin(zone.turn ?? 0), z: Math.cos(zone.turn ?? 0) };
   } else {
     const v=c.visit;
     const companion=s.customers.find(g=>g.id===v?.companion);
@@ -221,7 +239,7 @@ function finish(s: GameState, layout: GymLayout, c: Customer) {
     s.today.admissions++;
     s.today.income += c.paidPrice;
     const reentry=c.visit?.reentry;
-    if(!reentry)mood(p, Math.round((20 - c.paidPrice) / 4));
+    if(!reentry)mood(p, Math.round((fairPrice(s) - c.paidPrice) / 4));
     record(s, 'income', c.name + (reentry?' returned on today’s pass':' checked in · +$' + c.paidPrice));
     chooseActivity(s,layout,c);
   } else if (c.activity === 'climbing') {
@@ -235,20 +253,35 @@ function finish(s: GameState, layout: GymLayout, c: Customer) {
       p.sends++;
       r.sends++;
       s.today.sends++;
-      mood(p, project ? 9 : 3);
+      mood(p, (project ? 9 : 3) + (holdType(r.holds).favours === p.kind ? 1 : 0));
       record(s, 'send', c.name + ' sent ' + r.name);
-      act(c, 'celebrating', r.zoneId==='auto'?BALANCE.autoLowerTicks.send:18);
+      act(c, 'celebrating', (r.zoneId==='auto'||r.zoneId==='tower-3')?BALANCE.autoLowerTicks.send:18);
     } else {
       mood(p, r.grade > p.skill + 2 ? -6 : -1);
-      act(c, 'landing', r.zoneId==='auto'?BALANCE.autoLowerTicks.miss:12);
+      act(c, 'landing', (r.zoneId==='auto'||r.zoneId==='tower-3')?BALANCE.autoLowerTicks.miss:12);
     }
     if(!witness(s,c))oneLiner(s,c,c.completes?'send':'fall');
   } else if (c.activity === 'resting') {
-    if(c.brushing)reach(s,c);
-    else {finishBreak(s,c);chooseActivity(s,layout,c)}
+    if(c.brushing)reach(s,layout,c);
+    else {
+      if (c.zoneId === 'cafe-rest' && random(s) < BALANCE.cafeOdds) {
+        const spent = randomInt(s, BALANCE.cafeSpend);
+        s.cash += spent;
+        s.today.sales += spent;
+        mood(p, 2);
+      }
+      finishBreak(s,c);
+      chooseActivity(s,layout,c);
+    }
+  } else if(c.activity==='training'){
+    const station=zonesOf(layout,s.rooms).find(z=>z.id===c.zoneId);
+    c.climbsLeft--;
+    finishTraining(s,c,station?.kind==='training'?station.equipment:undefined);
+    mood(p,1);
+    chooseActivity(s,layout,c);
   } else {
     const friend = witness(s, c);
-    const wall = layout.zones.find(z => z.id === c.zoneId);
+    const wall = zonesOf(layout).find(z => z.id === c.zoneId);
     const lane = s.routes.find(r => r.id === c.routeId)?.lane;
     const spot = wall?.kind === 'wall' && lane !== undefined && wall.sidelines?.[lane];
     const seen = friend && bond(s, c.id, friend.id)?.memory;
@@ -282,7 +315,7 @@ export function updateCustomers(s: GameState, layout: GymLayout): void {
       }
     }
     if (c.activity === 'walking') {
-      c.waypoints ??= pathAround(c.position,c.destination,layout.obstacles);
+      c.waypoints ??= pathThrough(c.position, c.destination, layout);
       const next = c.waypoints[0] ?? c.destination;
       const dx = next.x - c.position.x, dz = next.z - c.position.z;
       c.direction.x = dx;
@@ -296,7 +329,7 @@ export function updateCustomers(s: GameState, layout: GymLayout): void {
         c.position = { ...next };
         if (c.waypoints.length) { c.waypoints.shift(); return true; }
         if (c.zoneId === null) return false;
-        reach(s, c);
+        reach(s, layout, c);
       }
     } else if (--c.ticksLeft <= 0) finish(s, layout, c);
     return true;

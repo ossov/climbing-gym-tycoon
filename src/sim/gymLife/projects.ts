@@ -1,3 +1,4 @@
+import { isRoped } from '../../shared/palette';
 import type { Customer, GameState, Profile, Route, Strength } from '../../shared/contract';
 import { BALANCE } from '../balance';
 import { random } from '../random';
@@ -12,8 +13,14 @@ const demands:Record<string,[Strength,Strength,Strength]>={
   cave:['power','fingers','flexibility'],lead:['endurance','power','reading'],
   rope:['endurance','footwork','reading'],auto:['endurance','fingers','footwork'],
 };
+function wallDemand(zoneId:string){
+  if(zoneId.startsWith('tower-'))return demands.rope;
+  if(['kids-1','garden-11','garden-12','comp-3'].includes(zoneId))return demands.slab;
+  if(['garden-9','garden-10','comp-2'].includes(zoneId))return demands.cave;
+  return demands[zoneId]??demands.vert;
+}
 export function ability(p:Profile,r:Route){
-  const {skills}=lifeOf(p),[a,b,c]=demands[r.zoneId]??demands.vert;
+  const {skills}=lifeOf(p),[a,b,c]=wallDemand(r.zoneId);
   return .2*p.skill+.43*skills[a]+.23*skills[b]+.14*skills[c];
 }
 
@@ -58,7 +65,7 @@ export function finishAttempt(s:GameState,c:Customer,r:Route){
   const memory={tick:s.tick,...snapshot,tries:history.tries};
   if(c.completes){
     history.sends++;
-    const category=['slab','vert','cave'].includes(r.zoneId)?'bestBoulder':'bestRope';
+    const category=isRoped(r.zoneId)?'bestRope':'bestBoulder';
     const record=r.grade>(life[category]??-1);
     if(record)life[category]=r.grade;
     if(record||history.sends===1||p.project===r.id)remember(p,{...memory,kind:'sent'});
@@ -73,7 +80,7 @@ export function finishAttempt(s:GameState,c:Customer,r:Route){
     else if(previous>0&&history.best>previous)remember(p,{...memory,kind:'progress'});
   }
   const practice=rules.practice*(r.grade>=p.skill-1?1:.36);
-  const demand=demands[r.zoneId]??demands.vert;
+  const demand=wallDemand(r.zoneId);
   demand.forEach((key,i)=>{life.skills[key]=bound(life.skills[key]+practice/(i+1),0,8)});
   p.skill=bound(p.skill+practice*.55,0,8);
 }

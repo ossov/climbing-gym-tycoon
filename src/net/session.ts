@@ -32,7 +32,7 @@ export function createLocalSession(layout: GymLayout, seed: number, state = crea
     get warning(){return warning;},
     get saved(){return saved;},
     async send(command) {
-      const message = applyCommand(state, command);
+      const message = applyCommand(state, layout, command);
       if (!message) checkpoint();
       return message;
     },

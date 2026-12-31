@@ -1,9 +1,10 @@
 import type { DayBook, GameState, GymEvent } from '../shared/contract';
 import { BALANCE } from './balance';
 import { clockAt } from './clock';
+import { dailyCost } from './rooms';
 
 export function newBook(day: number): DayBook {
-  return { day, admissions: 0, income: 0, resets: 0, operations: 0, sends: 0 };
+  return { day, admissions: 0, income: 0, resets: 0, operations: 0, sales: 0, building: 0, sends: 0 };
 }
 
 export function record(state: GameState, type: GymEvent['type'], text: string) {
@@ -19,9 +20,10 @@ export function updateBook(state: GameState) {
     state.today = newBook(day);
   }
   if (hour === BALANCE.closesAtHour && !state.today.operations) {
-    state.today.operations = BALANCE.dailyCost;
-    state.cash -= BALANCE.dailyCost;
-    record(state, 'spend', 'Closed for the night · $' + BALANCE.dailyCost + ' operating costs');
+    const cost = dailyCost(state);
+    state.today.operations = cost;
+    state.cash -= cost;
+    record(state, 'spend', 'Closed for the night · $' + cost + ' operating costs');
   } else if (hour === BALANCE.opensAtHour && minute === 0) {
     record(state, 'notice', 'Doors open · day ' + day);
   }

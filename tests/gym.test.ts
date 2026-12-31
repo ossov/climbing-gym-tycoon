@@ -37,9 +37,9 @@ describe('Highline', () => {
     const s=openingDay(floor,73);
     const route=s.routes.find(r=>s.customers.some(c=>c.routeId===r.id))!;
     const cmd=reset(route), cash=s.cash;
-    expect(applyCommand(s,cmd)).toBeNull();
+    expect(applyCommand(s,floor,cmd)).toBeNull();
     expect(route.pending).toBeTruthy();
-    expect(applyCommand(s,{...cmd,playerId:'p2'})).toBeTruthy();
+    expect(applyCommand(s,floor,{...cmd,playerId:'p2'})).toBeTruthy();
     expect(s.cash).toBe(cash-BALANCE.resetCost);
     for(let i=0;i<600 && route.pending;i++)tick(s,floor);
     expect(route.pending).toBeNull();
@@ -51,14 +51,14 @@ describe('Highline', () => {
     const s=createGame(7);
     s.cash=0;
     const before=encodeSave(s);
-    expect(applyCommand(s,reset(s.routes[0]))).toBeTruthy();
-    expect(applyCommand(s,{type:'setDayPassPrice',playerId:'p1',price:30,version:99})).toBeTruthy();
-    expect(applyCommand(s,{type:'setSpeed',playerId:'p1',speed:77} as unknown as Command)).toBeTruthy();
+    expect(applyCommand(s,floor,reset(s.routes[0]))).toBeTruthy();
+    expect(applyCommand(s,floor,{type:'setDayPassPrice',playerId:'p1',price:30,version:99})).toBeTruthy();
+    expect(applyCommand(s,floor,{type:'setSpeed',playerId:'p1',speed:77} as unknown as Command)).toBeTruthy();
     expect(encodeSave(s)).toBe(before);
   });
   it('continues after saving a pending reset, with identical results', () => {
     const s=openingDay(floor,73);
-    applyCommand(s,reset(s.routes[0]));
+    applyCommand(s,floor,reset(s.routes[0]));
     const restored=decodeSave(encodeSave(s));
     for(const a of [s,restored])for(let i=0;i<960;i++)tick(a,floor);
     expect(restored).toEqual(s);

@@ -1,3 +1,4 @@
+import { zonesOf } from '../shared/contract';
 import type { Customer, GameState, GymLayout, Intention, Memory, Profile, Strength, Traits, Visit } from '../shared/contract';
 import { gradeLabel } from '../shared/palette';
 import { BALANCE } from '../sim/balance';
@@ -32,12 +33,13 @@ const traits:Record<keyof Traits,string>={
 const nameOf=(s:Readonly<GameState>,id?:number)=>id&&s.profiles[id]?.name||'a friend';
 
 export function activity(s:Readonly<GameState>,c:Customer,layout:GymLayout){
-  const place=layout.zones.find(z=>z.id===c.zoneId)?.name;
+  const place=zonesOf(layout,s.rooms).find(z=>z.id===c.zoneId)?.name;
   const r=s.routes.find(route=>route.id===(c.routeId??c.waiting?.route));
   const visit=c.visit;
   if(!place)return 'Heading home';
   if(c.zoneId==='desk')return c.activity==='walking'?'Heading to check-in':'Checking in';
   if(c.brushing&&r)return 'Brushing '+r.name;
+  if(c.activity==='training')return 'Training · '+place;
   if(c.activity==='celebrating')return 'Sent '+r?.name;
   if(c.activity==='landing')return 'Coming down from '+r?.name;
   if(c.sideline){
@@ -96,7 +98,7 @@ function memoryText(s:Readonly<GameState>,event:Memory){
     case 'progress':return 'Reached a new high point on '+what;
     case 'sent':return 'Sent '+what+(event.tries&&event.tries>1?' on try '+event.tries:'');
     case 'project':return 'Picked a project · '+what;
-    case 'trained':return 'Trained on the hangboard';
+    case 'trained':return event.equipment&&event.equipment!=='hangboard'?'Worked out in the training room':'Trained on the hangboard';
     case 'crew':return 'Joined a crew with '+event.companions?.map(id=>nameOf(s,id)).join(' and ');
   }
 }
@@ -123,7 +125,7 @@ export function profile(s:Readonly<GameState>,id:number,layout:GymLayout){
   const life=p.life??personality(p),best=strongest(life);
   const project=s.routes.find(r=>r.id===p.project);
   const progress=project&&experience(p,project);
-  const wall=layout.zones.filter(z=>z.kind==='wall').map(z=>({
+  const wall=zonesOf(layout,s.rooms).filter(z=>z.kind==='wall').map(z=>({
     name:z.name,tries:s.routes.filter(r=>r.zoneId===z.id).reduce((sum,r)=>sum+(experience(p,r)?.tries??0),0)
   })).sort((a,b)=>b.tries-a.tries)[0];
   const friends=connections(s,id);

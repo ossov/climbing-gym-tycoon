@@ -1,4 +1,5 @@
 import type { GymLayout, Vec2, WallZone } from '../shared/contract';
+import { ROOMS } from './rooms';
 
 export const HALL = { width: 28, depth: 20, door: 24.5 } as const;
 export const centreX = HALL.width / 2;
@@ -24,6 +25,7 @@ function wall(id: string, name: string, discipline: WallZone['discipline'], angl
 // Author positions from the back corner, then centre once for the simulation.
 const floor: GymLayout = {
   width: HALL.width, depth: HALL.depth, entrance: { x: HALL.door, z: HALL.depth - .2 },
+  rooms: ROOMS, // already centred
   obstacles: [
     { left:21.1, right:27.94, back:12.92, front:15.06 }, // reception
     { left:26.38, right:27.94, back:8.55, front:12.92 },

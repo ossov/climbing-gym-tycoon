@@ -131,11 +131,11 @@ describe('3D camera checkpoint', () => {
     const zone=GYM_LAYOUT.zones.find(w=>w.kind==='wall');
     if(!zone||zone.kind!=='wall')throw Error('Missing wall');
     const bank=wallBank(zone);
-    const route={id:'test',name:'Test',zoneId:zone.id,lane:0,grade:3,colour:'#fd613f',
+    const route={id:'test',name:'Test',zoneId:zone.id,lane:0,grade:3,colour:'#fd613f',holds:'jug' as const,
       revision:0,attempts:0,sends:0,pending:null};
     bank.sync(route);
     const original=bank.lanes.get('test')!;
-    bank.sync({...route,revision:1,pending:{grade:4,colour:'#ffd03b'}});
+    bank.sync({...route,revision:1,pending:{grade:4,colour:'#ffd03b',holds:'jug'}});
     expect(bank.lanes.get('test')!.mesh).toBe(original.mesh);
     bank.sync({...route,revision:1,grade:4,colour:'#ffd03b'});
     expect(bank.lanes.get('test')!.holds).not.toEqual(original.holds);

@@ -1,4 +1,7 @@
-import type { BreakPlan, Customer, GameState, GymLayout, Intention, Profile, Route, Vec2, Visit } from '../../shared/contract';
+import { zonesOf } from '../../shared/contract';
+import { holdType } from '../../shared/holds';
+import { ROOM_IDS, ROOM_RULES } from '../rooms';
+import type { Archetype, BreakPlan, Customer, GameState, GymLayout, Intention, Profile, Route, Vec2, Visit } from '../../shared/contract';
 import { BALANCE } from '../balance';
 import { random } from '../random';
 import { bond, distance, nextInLine, watchSpot } from '../relationships';
@@ -13,8 +16,19 @@ type Choice =
   | {kind:'wait';place:NonNullable<ReturnType<typeof waitForRoute>>}
   | {kind:'watch';partner:NonNullable<ReturnType<typeof watchSpot>>}
   | {kind:'break';spot:Spot;intent:BreakPlan;companion?:number}
+  | {kind:'train';spot:Spot}
   | {kind:'leave'};
 const rules=BALANCE.life;
+
+/** Whether a wall is in a room built for this kind of climber. */
+const favourite = (kind: Archetype, zoneId: string) =>
+  ROOM_IDS.some(id => zoneId.startsWith(id + '-') && ROOM_RULES[id].favours === kind);
+
+/** How much a route's holds appeal: loved by this kind of climber, and right for its grade. */
+function holdAppeal(kind: Archetype, { holds, grade }: Route) {
+  const { favours, grades: [easiest, hardest] } = holdType(holds);
+  return (favours === kind ? BALANCE.holdLove : 0) - (grade < easiest || grade > hardest ? BALANCE.holdMismatch : 0);
+}
 
 export function routeValue(p:Profile,r:Route,visit:Visit,fatigue:number){
   const t=lifeOf(p).traits,prior=experience(p,r);
@@ -24,12 +38,13 @@ export function routeValue(p:Profile,r:Route,visit:Visit,fatigue:number){
   const novelty=prior?-.56*t.curiosity:t.curiosity+(visit.goal==='explore'?.55:0);
   const same=visit.lastRoute===r.id&&!project?.76:0;
   const steep=r.zoneId==='cave'||r.zoneId==='lead';
-  return 5.4-Math.abs(target-r.grade)*1.06+project+novelty-same+
+  const preference=holdAppeal(p.kind,r)+(favourite(p.kind,r.zoneId)?.7:0);
+  return preference+5.4-Math.abs(target-r.grade)*1.06+project+novelty-same+
     (steep?.84*(t.risk-.5):0)-Math.min(.65,r.attempts*.011);
 }
 
-export function freeSpots(s:GameState,layout:GymLayout,kind:'reception'|'rest',guest?:Customer){
-  return layout.zones.filter(z=>z.kind===kind).flatMap(z=>z.spots
+export function freeSpots(s:GameState,layout:GymLayout,kind:'reception'|'rest'|'training',guest?:Customer){
+  return zonesOf(layout,s.rooms).filter(z=>z.kind===kind).flatMap(z=>z.spots
     .filter(point=>!s.customers.some(c=>c!==guest&&distance(c.destination,point)<.51))
     .map(point=>({id:z.id,point})));
 }
@@ -74,6 +89,15 @@ export function decide(s:GameState,layout:GymLayout,c:Customer):Choice {
       offer(value,{kind:'wait',place});
     }
   }
+  // A booked turn takes priority. Free equipment draws rested visitors,
+  // particularly when the walls are full.
+  if(s.rooms.includes('training')&&c.activity!=='training'&&!justClimbed&&fatigue<rules.restThreshold){
+    const stations=freeSpots(s,layout,'training');
+    const odds=ROOM_RULES.training.favours===p.kind?BALANCE.trainOddsKeen:BALANCE.trainOdds;
+    if(stations.length&&(!best||random(s)<odds)){
+      offer(7+(v.goal==='train'?1:0),{kind:'train',spot:stations[Math.floor(random(s)*stations.length)]});
+    }
+  }
   if(partner){
     const shared=s.profiles[partner.g.id].project===partner.r.id;
     const friend=partner.link.meetings>=BALANCE.social.friendMeetings;
@@ -98,7 +122,8 @@ export function decide(s:GameState,layout:GymLayout,c:Customer):Choice {
   const bench=ordinary.filter(x=>x.id==='rail'||x.id==='gallery');
   const lounge=ordinary.filter(x=>x.id==='lounge'&&x.point.z>5);
   const warm=open.filter(x=>x.id==='warmup');
-  const seated=bench.concat(lounge);
+  const snacks=lounge.concat(ordinary.filter(x=>x.id==='cafe-rest'));
+  const seated=bench.concat(snacks);
   const offerBreak=(intent:BreakPlan,value:number,places:Spot[])=>{
     if(!places.length)return;
     offer(value+random(s)*.87,{kind:'break',intent,spot:choose(places)});
@@ -108,7 +133,7 @@ export function decide(s:GameState,layout:GymLayout,c:Customer):Choice {
     offerBreak('hangboard',2.6+2*t.competition+(v.goal==='train'?1:0)+crowded*.155,warm.filter(x=>x.point.x>12));
   if(v.thirst>=rules.drinkThreshold)
     offerBreak('water',5.36+3*v.thirst,ordinary.length?ordinary:[overflow()]);
-  if(v.attempts>=2&&v.intent!=='snack')offerBreak('snack',3.75+fatigue*2,lounge);
+  if(v.attempts>=2&&v.intent!=='snack')offerBreak('snack',3.75+fatigue*2,snacks);
   if(v.attempts&&v.intent!=='phone')offerBreak('phone',3.9+fatigue+.62*(1-t.sociability),seated);
   if(v.lastRoute===p.project&&v.attempts>1&&v.intent!=='tape')
     offerBreak('tape',3.54+1.01*t.persistence+fatigue,ordinary);

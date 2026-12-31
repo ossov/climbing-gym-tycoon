@@ -5,12 +5,13 @@ import { tau, v } from '../characters/form';
 import { frame, sides, type Clip } from '../characters/motion';
 import { clamp, smooth } from '../art';
 import { spectatorBench } from '../layout';
+import { trainingPose, type Pose } from './pose';
 import { routeMotion, type Motion } from './technique';
 import type { Bank, Lane } from './wall';
 import type { Conversation } from './social';
 import { breakPlan, breakPose, checkIn, type Carry } from './breaks';
 
-export interface VisitorPose extends Motion { clip:Clip; phase:number; carry?:Carry }
+export interface VisitorPose extends Motion { clip:Clip; phase:number; carry?:Carry; load?:Pose['load'] }
 
 export function visitorPose(g:Customer,d:Design,time:number,position:Vector3,bank?:Bank,chat?:Conversation,walkMetres?:number,offset=0):VisitorPose{
   const base=position.clone();
@@ -21,6 +22,22 @@ export function visitorPose(g:Customer,d:Design,time:number,position:Vector3,ban
     const m=routeMotion(g,d,bank,lane,base,progress);
     const clip=g.activity==='climbing'?'Climb':g.activity==='celebrating'?'Send':'Fall';
     return {...m,clip,phase:progress};
+  }
+  if(g.activity==='training'){
+    const station=trainingPose(g,d.height,d.seed%73,time,progress,position);
+    if(station){
+      const f=frame(d,'Idle',progress);
+      f.hip.copy(station.hip);
+      f.lean=Math.atan2(station.chest.z-station.hip.z,station.chest.y-station.hip.y);
+      f.twist=station.shift*.23;f.nod=station.tilt;f.turn=0;
+      for(const i of [0,1]){
+        f.hands[i].copy(station.hands[i]);
+        f.feet[i].copy(station.feet[i]);
+        f.grip[i]=1;f.palm[i]=station.load?-.4:-Math.PI;
+      }
+      return {base:station.base,yaw,f,clip:'Idle',phase:progress,load:station.load,
+        impact:0,rope:false,chalkHand:-1,technique:'training'};
+    }
   }
   const chair=g.zoneId==='rail'&&g.destination.z>0;
   const bench=chair||g.zoneId==='gallery';

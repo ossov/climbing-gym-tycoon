@@ -15,6 +15,9 @@ Checked items have a playable first pass. Roped disciplines still need belaying,
 - [x] Vertical wall. **W**
 - [x] Overhang wall. **W**
 - [x] Resting area. **W**
+- [x] Six expansion rooms: floor plan, buying, routes, visitors. **S**
+- [x] Hold inventory: 15 hold types to buy and set. **S**
+- [ ] Real 3D models for the expansion rooms, replacing the placeholders. **W**
 - [ ] Lead climbing. **W** wall and rope, **S** rules
 - [ ] Top rope. **W** wall and rope, **S** rules
 - [ ] Autobelay. **W** wall and device, **S** rules

@@ -95,6 +95,7 @@ export function gradeSigns(camera:OrthographicCamera,capacity:number){
   function update(lanes:Lane[],focus:string|null,width:number,height:number,dt:number){
     const unit=(camera.top-camera.bottom)/(height*camera.zoom);
     up.setFromMatrixColumn(camera.matrixWorld,1);
+    for(const {sprite} of plates.values())sprite.visible=false;
     const anchors=lanes.map(({route,label})=>{
       const id=route.id;
       let tag=plates.get(id);
@@ -111,6 +112,7 @@ export function gradeSigns(camera:OrthographicCamera,capacity:number){
     for(const {id,offset,w,h} of badges){
       const {label}=lanes.find(l=>l.route.id===id)!;
       const {sprite}=plates.get(id)!;
+      sprite.visible=true;
       sprite.position.copy(label).addScaledVector(up,-offset*unit);
       sprite.scale.set((w+6)*unit,(h+6)*unit,1);
       if(Math.abs(offset)>h/2){

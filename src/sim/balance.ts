@@ -24,6 +24,13 @@ export const BALANCE = {
   openingMinutes: 100,
   checkInMinutes: 2,
   climbMinutes: [7, 13],
+  /** How strongly holds sway the choice of route. */
+  holdLove: 0.6,
+  holdMismatch: 0.6,
+  trainMinutes: [4, 8],
+  /** Chance of training instead of climbing, for most visitors and for those who love it. */
+  trainOdds: 0.12,
+  trainOddsKeen: 0.5,
   restMinutes: [3, 8],
   autoLowerTicks: {send: 43, miss: 30},
   climbsPerVisit: [2, 6],
@@ -53,4 +60,6 @@ export const BALANCE = {
     chatTicks: 15, shortChatTicks: 30, longChatTicks: 45, quietTicks: 45,
     samePairPause: 180, soloChance: .085, soloTicks: 22, recentLines: 68,
   },
+  cafeOdds: 0.7,
+  cafeSpend: [3, 8],
 } as const;

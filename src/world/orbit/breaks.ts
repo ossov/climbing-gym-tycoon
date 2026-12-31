@@ -13,8 +13,20 @@ type Item='phone'|'snack'|'water'|'tape'|'pass'|'brush';
 export type Carry={item:Item;size:number;angle:number;centre?:Vector3;rotation?:Quaternion};
 const rise=(t:number,a:number,b:number)=>smooth((t-a)/(b-a));
 
-function equipment(item:Item){
+type Prop=Item|'barbell'|'dumbbell';
+function equipment(item:Prop){
   const m=new Form(),ink='#243338',paper='#fff1d3';
+  if(item==='barbell'||item==='dumbbell'){
+    const long=item==='barbell',half=long?1:.18;
+    m.rings('#c9d1d2',[[-half,.025,.025],[half,.025,.025]],8);
+    for(const s of [-1,1]){
+      const mid=s*(long?.74:.135),r=long?.23:.095;
+      m.rings(long?'#e4573d':'#27323a',[[mid-.04,r,r],[mid+.04,r,r]]);
+      if(long)m.rings('#3f78b8',[[s*.84-.04,.18,.18],[s*.84+.04,.18,.18]]);
+    }
+    m.bake();
+    return (m.children[0] as Mesh).geometry.rotateZ(Math.PI/2);
+  }
   if(item==='phone'){
     m.box(ink,0,0,0,.105,.185,.018);
     m.box('#82bed6',0,0,-.011,.092,.162,.004);
@@ -46,22 +58,31 @@ function equipment(item:Item){
 }
 
 // One shared draw batch. No object or texture creation on every sip.
-export function accessories(){
-  const batch=new BatchedMesh(32,8000,0,new MeshLambertMaterial({vertexColors:true,flatShading:true}));
+export function accessories(capacity=32){
+  const batch=new BatchedMesh(capacity*2,12000,0,new MeshLambertMaterial({vertexColors:true,flatShading:true}));
   batch.perObjectFrustumCulled=batch.frustumCulled=batch.sortObjects=false;
-  const items=new Map((['phone','snack','water','tape','pass','brush'] as const).map(k=>{
+  const items=new Map((['phone','snack','water','tape','pass','brush','barbell','dumbbell'] as const).map(k=>{
     const geo=equipment(k);const id=batch.addGeometry(geo);geo.dispose();return [k,id] as const;
   }));
-  const slots=Array.from({length:32},()=>batch.addInstance(items.get('phone')!));
+  const slots=Array.from({length:capacity*2},()=>batch.addInstance(items.get('phone')!));
   const matrix=new Matrix4(),q=new Quaternion(),up=v(1,0,0);
   let count=0;
+  function place(root:Group,item:Prop,point:Vector3,rotation:Quaternion,size:number){
+    matrix.compose(point,rotation,v(size,size,size)).premultiply(root.matrixWorld);
+    const id=slots[count++];
+    batch.setGeometryIdAt(id,items.get(item)!);batch.setVisibleAt(id,true);batch.setMatrixAt(id,matrix);
+  }
   function add(root:Group,p:VisitorPose){
+    if(p.load){
+      const hands=p.f.hands,scale=1/root.scale.y;
+      if(p.load==='barbell')place(root,'barbell',hands[0].clone().lerp(hands[1],.5),q.identity(),scale);
+      else for(const hand of hands)place(root,'dumbbell',hand,q.identity(),scale);
+      return;
+    }
     if(!p.carry||p.carry.size<.01)return;
     const {item,size,angle,centre,rotation}=p.carry;
     const point=centre??p.f.hands[0].clone().add(item==='pass'?v(0,-.018,.057):v(.017,.035,.036));
-    matrix.compose(point,rotation??q.setFromAxisAngle(up,angle),v(size,size,size)).premultiply(root.matrixWorld);
-    const id=slots[count++];
-    batch.setGeometryIdAt(id,items.get(item)!);batch.setVisibleAt(id,true);batch.setMatrixAt(id,matrix);
+    place(root,item,point,rotation??q.setFromAxisAngle(up,angle),size);
   }
   return {batch,add,finish(){for(let i=count;i<slots.length;i++)batch.setVisibleAt(slots[i],false);count=0}};
 }
