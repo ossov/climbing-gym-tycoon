@@ -2,67 +2,67 @@
 
 **W** = world and graphics (GPT). **S** = simulation and systems (Claude). Where both are listed, agree on the contract change first.
 
-"Started" means the starter has a basic version that still needs real work.
+Checked items have a playable first pass. Roped disciplines still need belaying, rope handling and their own rules.
 
 ## Do first
-- [ ] Contract: routes (id, wall, grade, colour), so the world can draw holds and the simulation can use grades. **W + S**
-- [ ] Contract: speech bubble text on customers, and a way to show or hide bubbles. **W + S**
+- [x] Contract: routes (id, wall, grade, colour), so the world can draw holds and the simulation can use grades. **W + S**
+- [x] Contract: speech bubble text on customers, and a way to show or hide bubbles. **W + S**
 
 ## Gym environment
-- [ ] One predefined gym layout. **W**, started
-- [ ] Reception desk. **W**, started
-- [ ] Slab wall. **W**, started
-- [ ] Vertical wall. **W**, started
-- [ ] Overhang wall. **W**, started
-- [ ] Resting area. **W**, started
+- [x] One predefined gym layout. **W**
+- [x] Reception desk. **W**
+- [x] Slab wall. **W**
+- [x] Vertical wall. **W**
+- [x] Overhang wall. **W**
+- [x] Resting area. **W**
 - [ ] Lead climbing. **W** wall and rope, **S** rules
 - [ ] Top rope. **W** wall and rope, **S** rules
 - [ ] Autobelay. **W** wall and device, **S** rules
 
 ## Look and feel
-- [ ] Isometric camera with zoom and pan. **W**, started
-- [ ] Art style: palette, materials, lighting. **W**
-- [ ] Holds and routes on the walls. **W**
-- [ ] Climber models that can be told apart. **W**
-- [ ] Walking, climbing, falling and resting animations. **W**
+- [x] Isometric camera with zoom and pan. **W**
+- [x] Art style: palette, materials, lighting. **W**
+- [x] Holds and routes on the walls. **W**
+- [x] Distinct human figures, clothing and hairstyles. **W**
+- [x] Walking, climbing, falling and resting animations. **W**
 - [ ] Day and night lighting. **W**
 
 ## Business management
-- [ ] Starting capital. **S**, started
-- [ ] Day-pass pricing. **S**, started
+- [x] Starting capital. **S**
+- [x] Day-pass pricing. **S**
 - [ ] Monthly memberships. **S**
 - [ ] Rental shoes. **S**
-- [ ] Daily operating expenses. **S**
-- [ ] Revenue and profit dashboard. **S**
+- [x] Daily operating expenses. **S**
+- [x] Revenue and profit dashboard. **S**
 
 ## Customer simulation
-- [ ] Persistent customer identities. **S**
-- [ ] Five climber archetypes. **S** behaviour, **W** looks
-- [ ] Individual climbing skill. **S**
-- [ ] Customer satisfaction. **S**
-- [ ] Returning customers. **S**
-- [ ] Climbing skill progression. **S**
+- [x] Persistent customer identities. **S**
+- [x] Five climber archetypes. **S** behaviour, **W** looks
+- [x] Individual climbing skill. **S**
+- [x] Customer satisfaction. **S**
+- [x] Returning customers. **S**
+- [x] Climbing skill progression. **S**
 
 ## Climbing simulation
-- [ ] Boulder problems from V0 to V8. **S**
+- [x] Boulder problems from V0 to V8. **S**
 - [ ] Route difficulty and popularity. **S**
-- [ ] Successful and failed attempts. **S** outcome, **W** animation
-- [ ] Resting between attempts. **S**, started
-- [ ] Basic route resetting. **S** rules, **W** holds change
+- [x] Successful and failed attempts. **S** outcome, **W** animation
+- [x] Resting between attempts. **S**
+- [x] Basic route resetting. **S** rules, **W** holds change
 
 ## Social simulation
-- [ ] Contextual dialogue bubbles. **S** text, **W** bubbles
-- [ ] Dialogue on/off toggle. **S**
+- [x] Contextual dialogue bubbles. **S** text, **W** bubbles
+- [x] Dialogue on/off toggle. **S**
 - [ ] Customer familiarity with employees. **S**
-- [ ] First-send celebrations. **S** trigger, **W** effect
+- [x] First-send celebrations. **S** trigger, **W** effect
 - [ ] Climbing-related complaints. **S**
 
 ## Game controls
-- [ ] Pause and resume. **S**, started
-- [ ] Time acceleration. **S**, started
-- [ ] Day and night business cycle. **S**, started
-- [ ] Save and load game. **S**
-- [ ] Clickable customer profiles. **S** panel, **W** selection highlight; started
+- [x] Pause and resume. **S**
+- [x] Time acceleration. **S**
+- [x] Day and night business cycle. **S**
+- [x] Save and load game. **S**
+- [x] Clickable customer profiles. **S** panel, **W** selection highlight
 
 ## Later: 2 players online
 - [x] Decide how two players share the game: co-op, one gym
