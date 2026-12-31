@@ -2,6 +2,7 @@ import type { GameState, Route, Setting } from '../shared/contract';
 import { HOLD_COLOURS, gradeLabel } from '../shared/palette';
 import { BALANCE } from './balance';
 import { record } from './finance';
+import { forgetSetting } from './gymLife/memories';
 
 const zones = ['slab', 'vert', 'cave', 'lead', 'rope', 'auto'];
 const names = ['Morning Sun', 'Soft Step', 'Two Taps', 'Topo Tango', 'Wild Honey', 'Steep Tea',
@@ -22,10 +23,11 @@ export function initialRoutes(): Route[] {
 export function finishResets(state: GameState) {
   for (const r of state.routes) {
     if (!r.pending || state.customers.some(c => c.routeId === r.id)) continue;
+    for (const p of Object.values(state.profiles)) forgetSetting(p,r,state.tick);
+    for(const crew of state.social?.crews??[])if(crew.project?.route===r.id)delete crew.project;
     Object.assign(r, r.pending);
     r.pending = null;
     r.sends = r.attempts = 0;
-    for (const p of Object.values(state.profiles)) if (p.project === r.id) p.project = null;
     record(state, 'notice', r.name + ' reopened at ' + gradeLabel(r.zoneId, r.grade));
   }
 }

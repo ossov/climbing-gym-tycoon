@@ -1,4 +1,5 @@
 import type { Command, GameState, GymLayout } from '../shared/contract';
+import { refreshCrews } from './gymLife/crews';
 import { BALANCE } from './balance';
 import { TICKS_PER_MINUTE } from './clock';
 import { updateCustomers } from './customers';
@@ -46,7 +47,11 @@ export function applyCommand(state: GameState, command: Command): string | null 
 
 export function tick(state: GameState, layout: GymLayout): void {
   state.tick++;
-  if (state.tick % TICKS_PER_MINUTE === 0) updateBook(state);
+  if (state.tick % TICKS_PER_MINUTE === 0) {
+    const previous=state.today.day;
+    updateBook(state);
+    if(previous!==state.today.day)refreshCrews(state);
+  }
   updateCustomers(state, layout);
   finishResets(state);
 }

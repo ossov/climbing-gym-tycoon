@@ -28,6 +28,8 @@ describe('Highline', () => {
     expect(s.today.admissions).toBeGreaterThan(40);
     expect(s.today.sends).toBeGreaterThan(0);
     expect(Object.values(s.profiles).some(p=>p.visits>1)).toBe(true);
+    // Returning to an unfinished project the same evening uses the all-day pass.
+    expect(s.today.income).toBe(Object.keys(s.profiles).length*BALANCE.dayPassPrice);
     expect(s.today.operations).toBe(BALANCE.dailyCost);
     expect(s.cash).toBe(BALANCE.startingCash+s.today.income-BALANCE.dailyCost);
   });

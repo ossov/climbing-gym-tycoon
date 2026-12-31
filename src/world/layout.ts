@@ -1,8 +1,12 @@
-import type { GymLayout, WallZone } from '../shared/contract';
+import type { GymLayout, Vec2, WallZone } from '../shared/contract';
 
 export const HALL = { width: 28, depth: 20, door: 24.5 } as const;
 export const centreX = HALL.width / 2;
 export const centreZ = HALL.depth / 2;
+
+// Shared centrelines for the two spectator benches and their sit poses.
+// Both seats remain within the furniture footprints below.
+export const spectatorBench={galleryZ:5.73-centreZ,railX:5.59-centreX,halfDepth:.343};
 
 function wall(id: string, name: string, discipline: WallZone['discipline'], angle: WallZone['angle'],
   start: number, end: number, height: number): WallZone {
@@ -58,11 +62,33 @@ const floor: GymLayout = {
 
 const centre = ({ x, z }: { x: number; z: number }) =>
   ({ x: x - centreX, z: z - centreZ });
+// In centred floor coordinates. Two places at each boulder and one in
+// the narrower aisle beside each roped lane, away from the landing mats.
+const waitingSpots:Record<string,Vec2[][]>={
+  slab:[[{x:-8.88,z:-3.9},{x:-8.04,z:-3.88}],[{x:-6.18,z:-2.93},{x:-5.33,z:-2.93}]],
+  vert:[[{x:-2.92,z:-3.49},{x:-2.1,z:-3.48}],[{x:-1.24,z:-3.49},{x:-.49,z:-3.12}]],
+  cave:[[{x:2.42,z:-2.63},{x:3.28,z:-2.65}],[{x:6.39,z:-3.68},{x:7.19,z:-3.65}]],
+  lead:[[{x:-8.65,z:-3.02}],[{x:-8.66,z:-2.15}]],
+  rope:[[{x:-8.74,z:-1.21}],[{x:-8.7,z:.36}]],
+  auto:[[{x:-7.07,z:2.22}],[{x:-7.13,z:4.58}]],
+};
 export const GYM_LAYOUT: GymLayout = {
   ...floor, entrance: centre(floor.entrance),
   obstacles: floor.obstacles.map(o=>({
     left:o.left-floor.width/2, right:o.right-floor.width/2,
     back:o.back-floor.depth/2, front:o.front-floor.depth/2,
   })),
-  zones: floor.zones.map(zone => ({ ...zone, ...centre(zone), spots: zone.spots.map(centre) })),
+  zones: floor.zones.map(zone => {
+    const spots=zone.spots.map(centre);
+    if(zone.kind==='wall'&&zone.discipline==='boulder'){
+      // Off the mat, short of the benches. Leave the corner clear of the rope mats.
+      const sidelines=spots.map(({x})=>{
+        const mid=Math.max(5.35-centreX,x);
+        return {watch:{x:mid+.48,z:4.97-centreZ},meet:{x:mid-.48,z:4.97-centreZ}};
+      });
+      return {...zone,...centre(zone),spots,sidelines,waitingSpots:waitingSpots[zone.id]};
+    }
+    if(zone.kind==='wall')return {...zone,...centre(zone),spots,waitingSpots:waitingSpots[zone.id]};
+    return {...zone,...centre(zone),spots};
+  }),
 };

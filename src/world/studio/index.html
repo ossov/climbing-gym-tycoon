@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Highline · Character Studio</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./studio.css">
+</head>
+<body data-mode="Single">
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 50 36" width="46" height="36" aria-hidden="true"><path fill="#ffad61" d="M0 32 18 2l8 13-4 7-4-7L8 32Zm16 0L33 4l17 28H29l4-7h5l-5-8-9 15Z"/></svg>
+    <strong>HIGHLINE</strong><span>Character Studio</span>
+  </div>
+  <nav id="modes" aria-label="View"></nav>
+  <button id="help" class="icon" aria-label="Studio controls" title="Studio controls" data-icon="help"></button>
+</header>
+<main>
+  <svg id="landscape" preserveAspectRatio="none" viewBox="0 0 1600 800" aria-hidden="true"></svg>
+  <canvas id="scene" tabindex="0" aria-label="3D climber. Drag to turn, scroll to zoom. Arrow keys rotate the camera."></canvas>
+  <div id="labels"></div>
+  <aside id="roster" aria-label="Choose a climber">
+    <h2>Climbers</h2>
+    <div id="cast"></div>
+  </aside>
+  <aside id="profile">
+    <span id="role"></span>
+    <h1 id="name"></h1>
+    <p id="note"></p>
+    <div id="gear"></div>
+    <div class="look">
+      <button id="prior" class="icon" aria-label="Previous look" title="Previous look" data-icon="left"></button>
+      <strong id="variant" aria-live="polite">Look 01</strong>
+      <button id="next" class="icon" aria-label="Next look" title="Next look" data-icon="right"></button>
+      <button id="random" class="icon" aria-label="Shuffle look" title="Shuffle look" data-icon="shuffle"></button>
+    </div>
+  </aside>
+  <div id="floating">
+    <span id="hint"><i data-icon="drag"></i> Drag to orbit <b></b> Scroll to zoom</span>
+    <div id="camera">
+      <button id="spin" aria-label="Auto rotate" title="Auto rotate" aria-pressed="false" data-icon="spin"></button>
+      <button id="minus" aria-label="Zoom out" title="Zoom out" data-icon="minus"></button>
+      <button id="plus" aria-label="Zoom in" title="Zoom in" data-icon="plus"></button>
+      <button id="home" aria-label="Reset camera" title="Reset camera (0)" data-icon="reset"></button>
+    </div>
+  </div>
+  <div id="error" role="alert" hidden></div>
+</main>
+<footer>
+  <div id="clips" aria-label="Animation"></div>
+  <div id="player">
+    <button id="play" class="icon" aria-label="Pause animation"></button>
+    <span id="now"></span>
+    <input type="range" id="seek" aria-label="Animation position" min="0" max="1000" value="0">
+    <span id="total"></span>
+    <div id="speeds" aria-label="Playback speed"></div>
+  </div>
+</footer>
+<dialog id="guide">
+  <button id="close" class="icon" aria-label="Close controls" data-icon="close"></button>
+  <h2>Studio controls</h2>
+  <dl>
+    <dt>Rotate & tilt</dt><dd>Drag or use the arrow keys</dd>
+    <dt>Zoom</dt><dd>Scroll, pinch or press + / −</dd>
+    <dt>Pan</dt><dd>Right-drag, Shift-drag or use two fingers</dd>
+    <dt>Reset camera</dt><dd>Press 0</dd>
+    <dt>Choose climber</dt><dd>Press 1–5 or select a portrait</dd>
+    <dt>Play / pause</dt><dd>Space</dd>
+    <dt>Inspect a pose</dt><dd>Drag the timeline to pause on a frame</dd>
+  </dl>
+  <p>Each climber has 12 looks. Look 01 is the original studio design. Compare shows the current gym character and the new design for the same archetype.</p>
+  <p>Everything here is local to this preview. Your gym and saved game stay untouched.</p>
+</dialog>
+<script type="module" src="./studio.ts"></script>
+</body>
+</html>

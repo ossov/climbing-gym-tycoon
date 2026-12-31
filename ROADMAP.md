@@ -52,6 +52,7 @@ Checked items have a playable first pass. Roped disciplines still need belaying,
 - [x] Basic route resetting. **S** rules, **W** holds change
 
 ## Social simulation
+- [x] Gym Life v1 with persistent friendships, shared attempts, route queues and regular visiting times. **W + S**
 - [x] Contextual dialogue bubbles. **S** text, **W** bubbles
 - [x] Dialogue on/off toggle. **S**
 - [ ] Customer familiarity with employees. **S**

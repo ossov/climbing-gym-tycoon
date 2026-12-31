@@ -9,7 +9,11 @@ export function fitVisitors(guests: Customer[], hall: GymLayout, routes: Route[]
   const destinations = new Map(hall.zones.map(z => [z.id, z.spots]));
   const overflow=(g:Customer)=>g.zoneId==='rail' && g.destination.z<0;
   const assigned=(g:Customer)=>g.zoneId ? destinations.get(g.zoneId) : [hall.entrance];
-  const current=(g:Customer)=>assigned(g)?.some(p=>same(p,g.destination));
+  const current=(g:Customer)=>assigned(g)?.some(p=>same(p,g.destination))||
+    !!g.waiting&&hall.zones.some(z=>z.kind==='wall'&&z.id===g.zoneId&&
+      z.waitingSpots?.some(row=>row.some(p=>same(p,g.destination))))||
+    !!g.sideline&&hall.zones.some(z=>z.kind==='wall'&&z.id===g.zoneId&&
+      z.sidelines?.some(pair=>same(pair[g.sideline!.role],g.destination)));
   // Current saves keep all their cached paths, including temporary aisle waits.
   if(guests.every(g=>current(g)||overflow(g)))return guests;
   const reserved=guests.filter(current).map(g=>g.destination);
