@@ -20,7 +20,7 @@ export function stringLights(banks:Bank[]){
       p.y-=.168;
       bulbs.piece('globe','#ffe090',p.x,p.y,p.z,.159,.181,.159);
       positions.push(p);
-      if((i+j)%4===0)frame.piece('wedge',j%3?'#36887b':'#d5723d',p.x+.21,p.y,p.z,.307,.348,.087,Math.PI,0,.08);
+      if((i+j)%4===0)frame.piece('wedge',j%3?'#44867a':'#df8342',p.x+.235,p.y-.05,p.z,.451,.486,.103,Math.PI,0,.08);
     }
   }
   const group=new Group();
@@ -34,7 +34,7 @@ export function stringLights(banks:Bank[]){
   c.fillStyle=gradient;c.fillRect(0,0,64,64);
   const map=new CanvasTexture(canvas);
   // Each fixture washes the sloped panel below it. The six banks share
-  // one material, so the lights follow cutaways without extra light sources.
+  // one source material and fade with their respective walls.
   const wash=new MeshBasicMaterial({map,blending:AdditiveBlending,transparent:true,depthWrite:false});
   const pool=new PlaneGeometry(2.15,2.737);
   for(const bank of banks){
@@ -46,14 +46,14 @@ export function stringLights(banks:Bank[]){
       light.position.set(bank.span*offset,y,bank.surface(y)+.033);
       bank.mesh.add(light);
     }
+    bank.fade.bind(bank.mesh);
   }
   const glow=new PointsMaterial({map,transparent:true,depthWrite:false,blending:AdditiveBlending,sizeAttenuation:false});
   const halos=new Points(new BufferGeometry().setFromPoints(positions),glow);
   group.add(halos);
   const desk=new Points(new BufferGeometry().setFromPoints([new Vector3(22.52,1.704,14.667)]),glow.clone());
   desk.position.copy(group.position);
-  return {group,desk,update(lamps:number,pixels:number,visible:boolean){
-    group.visible=visible;
+  return {group,desk,update(lamps:number,pixels:number){
     wash.opacity=lamps*.255;
     glow.size=Math.min(62,pixels*1.02);
     glow.opacity=lamps*.7;

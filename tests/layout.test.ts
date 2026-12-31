@@ -6,9 +6,13 @@ import { daylight } from '../src/world/lighting';
 import { fitVisitors } from '../src/world/restore';
 import type { Customer } from '../src/shared/contract';
 import { describe, expect, it } from 'vitest';
-import { InstancedMesh, Vector2, Vector3 } from 'three';
+import { InstancedMesh, Mesh, Raycaster, Vector2, Vector3 } from 'three';
 import { Gesture, GymCamera } from '../src/world/orbit/camera';
-import { visibleFrom, wallBank } from '../src/world/orbit/wall';
+import { facing, wallFade } from '../src/world/orbit/fade';
+import { windows } from '../src/world/orbit/setting';
+import { decor, pickFurniture } from '../src/world/orbit/decor';
+import { placeLabel } from '../src/world/orbit/labels';
+import { wallBank } from '../src/world/orbit/wall';
 import { GYM_LAYOUT } from '../src/world/layout';
 
 describe('gym layout', () => {
@@ -54,7 +58,7 @@ describe('3D camera checkpoint', () => {
     for(let i=0;i<4;i++){
       view.orbit(1280*.92/4,0);
       view.update(1);
-      visible.push(visibleFrom(normal,direction(view)));
+      visible.push(facing(normal,direction(view))===1);
     }
     expect(visible).toEqual([true,false,false,true]);
     expect(start.distanceTo(view.eye.position)).toBeLessThan(.0001);
@@ -125,8 +129,10 @@ describe('3D camera checkpoint', () => {
     bank.sync({...route,revision:1,grade:4,colour:'#ffd03b'});
     expect(bank.lanes.get('test')!.holds).not.toEqual(original.holds);
     expect(original.mesh.parent).toBeNull();
-    expect(original.traces.parent).toBeNull();
-    expect(bank.lanes.get('test')!.traces.parent).toBe(bank.cutaway);
+    bank.fade.update(bank.normal.clone().negate(),.25);
+    const replacement=bank.lanes.get('test')!.mesh;
+    expect(replacement.parent).toBe(bank.mesh);
+    replacement.traverse(o=>{if(o instanceof Mesh)expect(o.material.opacity).toBe(.25);});
   });
 });
 
@@ -221,15 +227,85 @@ describe('Highline in 3D',()=>{
     }
   });
 
-  it('cuts away the banks facing away from the camera at the four sides and near plan view',()=>{
+  it('keeps every bank drawn at all four sides and near plan view',()=>{
     const walls=GYM_LAYOUT.zones.filter(z=>z.kind==='wall').map(wallBank);
-    const count=(eye:Vector3)=>walls.filter(w=>visibleFrom(w.normal,eye.clone().normalize())).length;
+    const count=(eye:Vector3)=>walls.filter(w=>{
+      const alpha=w.fade.update(eye.clone().normalize(),.25);
+      expect(w.mesh.visible).toBe(true);
+      expect(alpha).toBeGreaterThanOrEqual(.25);
+      return alpha===1;
+    }).length;
     for(const y of [.14,1,29]){
       expect(count(new Vector3(0,y,1))).toBe(3);
       expect(count(new Vector3(1,y,0))).toBe(3);
       expect(count(new Vector3(0,y,-1))).toBe(0);
       expect(count(new Vector3(-1,y,0))).toBe(0);
       expect(count(new Vector3(1,y,1))).toBe(6);
+    }
+  });
+
+  it('eases all wall parts both ways in 250 ms, including ropes and window frames',()=>{
+    const {banks}=fullGym();
+    const sections=[...banks,...windows(GYM_LAYOUT).map(w=>({...w,fade:wallFade(w)}))];
+    for(const section of sections){
+      const {normal,fade,mesh}=section,back=normal.clone().negate();
+      const original=new Map<Mesh,number>();
+      fade.update(normal,0);
+      mesh.traverse(o=>{if(o instanceof Mesh)original.set(o,o.material.opacity);});
+      expect(original.size).toBeGreaterThan(0);
+      expect(fade.update(back,.125)).toBeCloseTo(.625);
+      expect(fade.update(back,.125)).toBe(.25);
+      expect(fade.interactive).toBe(false);
+      for(const [o,alpha] of original){
+        expect(o.visible).toBe(true);
+        if(Array.isArray(o.material))throw Error('Unexpected multi-material wall');
+        expect(o.material.transparent).toBe(true);
+        expect(o.material.opacity).toBeCloseTo(.25);
+        expect(alpha).toBeGreaterThan(o.material.opacity);
+      }
+      expect(fade.update(normal,.125)).toBeCloseTo(.625);
+      const before=fade.update(back,0);
+      expect(fade.update(normal,.001)-before).toBeLessThan(.005);
+      expect(fade.update(normal,.25)).toBe(1);
+      expect(fade.interactive).toBe(true);
+    }
+  });
+
+  it('keeps the staff and visitors opaque and lets rays hit furniture through the near facade',()=>{
+    const {banks,state}=fullGym();
+    for(const b of banks)b.fade.update(b.normal.clone().negate(),1);
+    const guests=crowd(banks);
+    guests.draw(state,state.tick,.016,()=>{});
+    guests.mesh.traverse(o=>{
+      if(o instanceof InstancedMesh&&o.material.stencilWrite){
+        expect(o.material.opacity).toBe(1);
+        expect(o.material.transparent).toBe(false);
+      }
+    });
+    const room=decor();
+    room.updateMatrixWorld();
+    const ray=new Raycaster(new Vector3(10.5,2.5,16),new Vector3(0,-2, -11.5).normalize());
+    expect(pickFurniture(room,ray)?.name).toBe('Check-in desk');
+  });
+
+  it('separates all twelve grade tags at minimum zoom around an occupied speech bubble',()=>{
+    const {banks}=fullGym();
+    const camera=new GymCamera(GYM_LAYOUT);
+    camera.resize(1280,720);
+    camera.zoom(.1);
+    camera.orbit(1280*.92/8,0);
+    for(let i=0;i<4;i++){
+      camera.update(1);
+      const used=[{x:640,y:350,w:112,h:28}];
+      for(const bank of banks)for(const {label} of bank.lanes.values()){
+        const p=label.clone().project(camera.eye);
+        const r={x:640*(1+p.x),y:360*(1-p.y),w:35,h:14};
+        expect(placeLabel(r,used,1280,720)).toBe(true);
+        for(const other of used.slice(0,-1)){
+          expect(Math.abs(other.x-r.x)>=(r.w+other.w)/2||Math.abs(other.y-r.y)>=(r.h+other.h)/2).toBe(true);
+        }
+      }
+      camera.orbit(1280*.92/4,0);
     }
   });
 });

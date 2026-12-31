@@ -8,6 +8,7 @@ import { climbers, control, finances, logbook, money, mood, pricing, profile, ro
 import './ui.css';
 
 type Panel = Tab | 'settings' | 'profile' | 'route' | 'game' | 'help';
+const cameraHelp='<h3>Look around</h3><p>Drag with the left mouse button or one finger to orbit and tilt. Right-drag or slide two fingers to pan. Scroll or pinch to zoom. Press 0 or use Fit gym to view to recenter.</p>';
 const titles: Record<Panel,string> = {
   pricing:'Day pass', routes:'Route setting', climbers:'Climbers', finances:'Finances', log:'Logbook',
   profile:'Climber profile', route:'Reset route', game:'My gym', settings:'Settings', help:'How to play',
@@ -130,12 +131,13 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
         <button data-act="home" class="list-item">${icon('center')}<span>Reset camera</span></button>
         <button data-act="game" class="list-item">${icon('save')}<span>My gym & saves</span>${icon('next',16)}</button>
         <button data-act="help" class="list-item">${icon('help')}<span>How to play</span>${icon('next',16)}</button>
+        ${cameraHelp}
         <h3>Keyboard shortcuts</h3><p>Space to pause or resume. Use 1, 2 or 4 for speed. Press + or − to zoom, 0 to centre, and Esc to close a panel.</p>`;
       case 'help':return `<h3>Cover the daily costs</h3>
         <p>Set admission prices and keep climbers happy. Aim to earn ${money(BALANCE.dailyCost)} plus any route costs before 10 PM.</p>
         <h3>Watch the climbers</h3><p>Select a visitor to see their skill and current project. Climbers remember unfinished routes and may return for another try.</p>
         <h3>Set the walls</h3><p>Select a hold or open Routes. Change a grade and choose new holds. Keep some easy climbs for beginners and harder projects for regulars.</p>
-        <h3>Look around</h3><p>Drag to pan. Use the wheel or pinch to zoom. Use the speech button to show or hide dialogue.</p>`;
+        ${cameraHelp}<p>Near walls turn translucent. Click through them to select a climber or identify furniture. Use the speech button to show or hide dialogue.</p>`;
       default:return '';
     }
   }

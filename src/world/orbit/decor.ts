@@ -1,4 +1,4 @@
-import { CanvasTexture, Group, Mesh, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace, Vector3 } from 'three';
+import { CanvasTexture, Group, Mesh, MeshLambertMaterial, PlaneGeometry, type Raycaster, SRGBColorSpace, Vector3 } from 'three';
 import { centreX, centreZ } from '../layout';
 import { Solids } from './solids';
 
@@ -39,6 +39,8 @@ const ivory='#fff1d5', terra='#bc5134', dark='#203b39';
 const v=(x:number,y:number,z:number)=>new Vector3(x,y,z);
 
 function plant(b:Solids,x:number,z:number,h=1,y=0){
+  const previous=b.name;
+  b.name='Planter';
   b.piece('bowl',terra,x,y+.23*h,z,.56*h,.46*h,.56*h);
   b.piece('post','#f49b5e',x,y+.45*h,z,.58*h,.084*h,.58*h);
   b.piece('post','#563626',x,y+.493*h,z,.5*h,.023*h,.5*h);
@@ -48,6 +50,7 @@ function plant(b:Solids,x:number,z:number,h=1,y=0){
       x+Math.cos(a)*r,y+(.796+i*.018)*h,z+Math.sin(a)*r,.246*h,(i%2?.95:.76)*h,.21*h,
       .45+i%3*.197,Math.PI/2-a,0);
   }
+  b.name=previous;
 }
 
 function bottle(b:Solids,x:number,y:number,z:number,colour:string){
@@ -64,6 +67,7 @@ function bag(b:Solids,x:number,y:number,z:number,colour:string){
 }
 
 function reception(b:Solids,signs:Group){
+  b.name='Check-in desk';
   // Teal counter with vertical slats, brass trim and a staff aisle behind it.
   b.box(dark,24.34,.521,14.439,6.22,1.042,1.052);
   b.box(cedar,21.54,.567,13.91,.742,1.134,2.03);
@@ -90,7 +94,7 @@ function reception(b:Solids,signs:Group){
   b.piece('globe','#ffe9a0',22.517,1.714,14.537,.254,.188,.254);
   plant(b,27.026,14.433,.536,1.19);
   plant(b,27.414,15.637,1.3);
-  // The lockers open on both the interior aisle and the cutaway side.
+  b.name='Lockers';
   b.box(green,27.15,1.17,10.717,1.263,2.34,4.17);
   b.box('#e7ac65',27.15,2.389,10.717,1.36,.113,4.318);
   for(let i=0;i<6;i++)for(let j=0;j<2;j++){
@@ -103,6 +107,7 @@ function reception(b:Solids,signs:Group){
   }
 }
 function sofa(b:Solids,x:number,z:number,n:number,side:boolean){
+  b.name='Lounge sofa';
   const length=n*1.32+.389;
   const box=(colour:string,u:number,y:number,a:number,w:number,h:number,d:number)=>{
     if(side)b.box(colour,x+a,y,z+u,d,h,w);
@@ -120,6 +125,7 @@ function sofa(b:Solids,x:number,z:number,n:number,side:boolean){
   box(side?'#efbf65':'#406e61',-length*.32,1.063,-.145,.646,.58,.284);
 }
 function lounge(b:Solids){
+  b.name='Lounge rug';
   b.box('#96442c',12.28,.02,15.046,8.47,.034,5.234);
   b.box('#ebaf62',12.28,.04,15.046,8.24,.012,4.951);
   b.box('#b95b3c',12.28,.05,15.046,8.03,.014,4.762);
@@ -129,6 +135,7 @@ function lounge(b:Solids){
   }
   sofa(b,13.018,16.524,4,false);
   sofa(b,8.935,14.975,2,true);
+  b.name='Coffee table';
   for(const x of [11.799,14.3])for(const z of [14.225,15.235])b.box(edge,x,.31,z,.135,.521,.135);
   b.box(cedar,13.05,.581,14.74,3.134,.155,1.493);
   b.box('#f5c28a',13.05,.674,14.74,3.173,.079,1.516);
@@ -143,6 +150,7 @@ function lounge(b:Solids){
   plant(b,8.125,17.28,1.26);
 }
 function bench(b:Solids,x:number,z:number,side=false){
+  b.name='Bench';
   const board=(colour:string,u:number,h:number,k:number,w:number,d:number,depth:number)=>{
     if(side)b.box(colour,x+k,h,z+u,depth,d,w);
     else b.box(colour,x+u,h,z+k,w,d,depth);
@@ -155,6 +163,7 @@ function bench(b:Solids,x:number,z:number,side=false){
 }
 
 function rental(b:Solids,x:number,z:number){
+  b.name='Shoe rentals';
   const length=5.472,n=8;
   const unit=length/n;
   b.box(edge,x,.657,z,length,1.27,.054);
@@ -172,6 +181,7 @@ function rental(b:Solids,x:number,z:number){
   }
 }
 function training(b:Solids,signs:Group){
+  b.name='Warm-up bay';
   // Hangboard, resistance bands and a rubber warm-up strip.
   for(let j=0;j<3;j++){
     const x=23.802+j*1.267;
@@ -207,6 +217,7 @@ export function decor(){
   bag(b,15.256,0,5.604,'#eb9038');
   bottle(b,7.294,.585,5.339,'#db613a');
   bottle(b,18.7,.585,5.38,'#6098a1');
+  b.name='Chalk station';
   for(const x of [16.158,17.75]){
     b.piece('bowl','#28474b',x,.764,5.544,.544,.36,.544);
     b.piece('post',ivory,x,.955,5.544,.538,.039,.538);
@@ -217,10 +228,12 @@ export function decor(){
   bag(b,3.105,.585,18.977,steel);
   bag(b,24.286,.585,5.546,'#6a976c');
   bottle(b,26.677,.585,5.556,terra);
+  b.name='Shoe rentals';
   b.box(green,21.363,1.645,19.354,1.718,.614,.088);
   imprint(group,'RENTALS',21.363,1.636,19.405,1.498,ivory);
   b.box(cedar,21.363,1.416,19.354,.091,.324,.083);
   const news=new Group(),board=new Solids();
+  board.name='Local events';
   board.box(edge,0,1.589,0,2.782,1.99,.143);
   board.box(cedar,0,1.59,.084,2.562,1.741,.037);
   board.box(dark,0,2.263,.119,2.482,.375,.037);
@@ -233,10 +246,20 @@ export function decor(){
   plant(b,1.176,17.94,1.102);
   plant(b,6.99,19.21,1.32);plant(b,16.41,19.186,1.116);
   plant(b,5.36,16.009,1.09);plant(b,27.144,19.181,1.321);
+  b.name='Entrance';
   b.box(green,24.551,.016,19.041,3.489,.027,1.779);
   imprint(group,'WELCOME',24.551,.042,19.041,2.568,ivory,true);
   imprint(group,'',14.502,.016,9.469,4.534,'#ffdaa1',true);
   group.add(b.build());
   group.position.set(-centreX,0,-centreZ);
   return group;
+}
+
+export function pickFurniture(room:Group,ray:Raycaster){
+  for(const hit of ray.intersectObject(room)){
+    if(hit.instanceId===undefined)continue;
+    const name:string|undefined=hit.object.userData.names?.[hit.instanceId];
+    if(name)return {name,point:hit.point};
+  }
+  return null;
 }

@@ -34,7 +34,9 @@ The simulation runs without graphics and always gives the same result from the s
 
 ## 3D view
 
-Drag with the left mouse button or one finger to orbit and tilt. Right-drag or slide two fingers to pan. Scroll or pinch to zoom around the pointer. Use **Fit gym to view** or **0** to recenter. The side of the building nearest the camera cuts away. Click a visible hold, a grade or any visiting climber to inspect it.
+Drag with the left mouse button or one finger to orbit and tilt. Right-drag or slide two fingers to pan. Scroll or pinch to zoom around the pointer. Use **Fit gym to view** or **0** to recenter. Click a hold, grade or visitor to inspect it. Clicking furniture identifies the item in the scene.
+
+**Walls always stay visible.** When a wall is between the camera and the interior, fade it to about 25% opacity like tinted glass. Ease both ways over a quarter of a second of real time, even while paused. Apply the same fade to window walls, beams, frames, painted panels, volumes, holds, ropes, signs and lights. Glass retains its underlying tint. Keep climbers solid, including those on a fading wall. A faded wall must let clicks through to people and furniture. Never hide a wall or replace it with stand-in geometry.
 
 The 28 × 20 m Highline gym uses metres on the XZ plane. Its six banks carry twelve routes. The default angle preserves the timber floor, painted panels, alpine scenery and colours of the earlier isometric design. Daylight and lamps follow the simulation clock. The mountain valley uses a separate perspective camera that tracks the room's orbit and tilt.
 

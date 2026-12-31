@@ -5,7 +5,7 @@ import type { Customer, GameState } from '../../shared/contract';
 import { appearance, makeLook } from '../characters/style';
 import { Actors } from './actors';
 import { hostPose, matHeight, poseFor } from './pose';
-import type { Bank } from './wall';
+import { attachLine, type Bank } from './wall';
 
 const host=makeLook('Regular',42064);
 const floorShadow=new CircleGeometry(.5,14).rotateX(-Math.PI/2);
@@ -35,6 +35,9 @@ export function crowd(banks:Bank[]){
       shadows=new InstancedMesh(floorShadow,shade,capacity);
       attach();
     }
+    for(const bank of banks)for(const lane of bank.lanes.values()){
+      if(lane.belay)lane.belay.scale.y=0;
+    }
     bodies.begin();
     shadows.count=0;
     bodies.draw(host,hostPose(time),time,true);
@@ -48,7 +51,9 @@ export function crowd(banks:Bank[]){
       pos.lerp(next,blend);
       positions.set(g.id,pos);
       const pose=poseFor(g,l,time,pos,bank);
-      const crown=bodies.draw(l,pose,time);
+      const {crown,belt}=bodies.draw(l,pose,time);
+      const lane=bank?.lanes.get(g.routeId??'');
+      if(bank&&lane&&pose.rope)attachLine(bank,lane,belt);
       const base=pose.base;
       const size=.79+.15*pose.impact;
       const ground=matHeight(base.x,base.z);

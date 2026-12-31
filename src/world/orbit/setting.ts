@@ -1,7 +1,7 @@
-import { CylinderGeometry, Mesh, Group, MeshBasicMaterial, MeshLambertMaterial, Vector3 } from 'three';
+import { CylinderGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, Vector3 } from 'three';
 import type { GymLayout } from '../../shared/contract';
 import { seeded, smooth } from '../art';
-import { decor } from './decor';
+import type { WallSection } from './fade';
 import { Solids } from './solids';
 
 const v=(x:number,y:number,z:number)=>new Vector3(x,y,z);
@@ -10,8 +10,8 @@ function fir(b:Solids,x:number,y:number,z:number,h:number,index:number){
   const colour=['#234e46','#2c6353','#447657','#2e5954'][index%4];
   b.piece('post','#663c26',x,y+h*.191,z,h*.071,h*.382,h*.071);
   for(let k=0;k<5;k++){
-    const w=h*(.461-k*.062);
-    b.piece('pine',k===4?'#599067':colour,x,y+h*(.387+k*.124),z,w,h*(.382-k*.017),w,0,index*.5+k*.29);
+    const w=h*(.494-k*.066);
+    b.piece('pine',k===4?'#628e63':colour,x,y+h*(.387+k*.124),z,w,h*(.382-k*.017),w,0,index*.5+k*.29);
   }
 }
 
@@ -51,9 +51,9 @@ export function valley(layout:GymLayout) {
   const group=b.build();
   const grass=new MeshLambertMaterial({flatShading:true});
   // The meadow falls away beyond the tree line without a visible plinth.
-  const ground=new Mesh(new CylinderGeometry(23.8,92,64,64),
+  const ground=new Mesh(new CylinderGeometry(23.8,92,54,96),
     new MeshLambertMaterial({color:'#9bb191',flatShading:true}));
-  ground.position.y=level-32;
+  ground.position.y=level-27;
   group.add(ground,meadow.build(grass));
   // A grove can disappear below the edge of the terrace when it would
   // obstruct the player, while the trees to either side stay in frame.
@@ -69,19 +69,36 @@ export function valley(layout:GymLayout) {
     // A second tree line frames the foreground at the home angle.
     for(let j=0;j<2;j++){
       const d=4.2+rand()*1.9;
-      fir(grove,x*d+j-1,-d+1.47,z*d,7.57+rand()*4.37,j);
+      fir(grove,x*d+j-1,-(d-1.91)*.792,z*d,7.57+rand()*4.37,j);
     }
     const mesh=grove.build(grass);
     mesh.position.set(x*21.51,level,z*21.51);
     group.add(mesh);
     return {mesh,x,z};
   });
+  // Populate the hillside visible at minimum zoom. Short trees on the lip
+  // keep sight lines clear even when the player lowers the camera.
+  const forest=new Solids(),slope=54/(92-23.8);
+  const pineColours=['#295852','#486c5a','#345b4a','#557852','#376657'];
+  for(let i=0;i<620;i++){
+    const a=2.4*i,r=26.9+rand()*29;
+    const x=Math.sin(a)*r,z=Math.cos(a)*r;
+    const y=level-(r-23.8)*slope-.16;
+    const h=Math.min(5.6+rand()*6.78,level-y+2.37);
+    const colour=pineColours[i%pineColours.length];
+    forest.piece('post','#624533',x,y+h*.18,z,h*.072,h*.39,h*.072);
+    for(let j=0;j<3;j++){
+      const w=h*(.53-.121*j);
+      forest.piece('pine',colour,x,y+h*(.42+.18*j),z,w,h*(.55-.055*j),w,0,a+.1*j);
+    }
+  }
+  group.add(forest.build(grass));
   group.traverse(m=>{m.castShadow=false;m.receiveShadow=false;});
   return {group,update(eye:Vector3,day:number){
     const span=Math.hypot(eye.x,eye.z);
     grass.color.set('#ffffff').multiplyScalar(.61+.39*day);
-    grass.emissive.setRGB(.008+.078*day,.018+.094*day,.03+.099*day);
-    ground.material.color.set('#91aa91').multiplyScalar(.61+.39*day);
+    grass.emissive.setRGB(.008+.047*day,.018+.058*day,.03+.069*day);
+    ground.material.color.set('#849e85').multiplyScalar(.61+.39*day);
     ground.material.emissive.copy(grass.emissive);
     for(const g of groves){
       const along=(eye.x*g.x+eye.z*g.z)/span;
@@ -123,6 +140,12 @@ export function gymFloor(layout:GymLayout) {
     b.box('#f4d89b',x+4.91+i*.39,.211,z+4.564,.247,.011,.057);
     if(i<30)b.box('#f4d89b',x+4.399,.211,z+5+i*.389,.057,.011,.247);
   }
+  // A fine stitched selvage and chalk flecks along the two landing strips.
+  for(let i=0;i<85;i++){
+    const u=rand()*15,off=rand()*.25;
+    if(i%2)b.box('#c1d1cc',x+4.33-off,.213,z+.65+u,.032,.005,.069);
+    else b.box('#c1d1cc',x+6.4+u,.213,z+4.28-off,.09,.005,.037);
+  }
   for(const side of [-1,1]){
     b.box('#774328',side*(w/2+.08),.14,0,.18,.32,d+.36);
     b.box('#774328',0,.14,side*(d/2+.08),w,.32,.18);
@@ -131,14 +154,10 @@ export function gymFloor(layout:GymLayout) {
     b.box('#e9ad67',(from+to)/2,.789,d/2,to-from,.115,.204);
     for(let u=from;u<to;u+=.506)b.box('#a66e47',u,.497,d/2,.106,.653,.122);
   }
-  const group=b.build();
-  group.add(decor());
-  return group;
+  return b.build();
 }
 
-export interface Cutaway {mesh:Group;normal:Vector3}
-
-export function windows(layout:GymLayout):Cutaway[] {
+export function windows(layout:GymLayout):WallSection[] {
   const w=layout.width,d=layout.depth;
   function side(length:number,x:number,z:number,rotation:number,door?:number,behind=false,tall=6.27){
     const b=new Solids(),bulbs=new Solids(),glass=new Solids();
@@ -155,7 +174,7 @@ export function windows(layout:GymLayout):Cutaway[] {
         b.box('#b5754b',centre,.423,0,span,.84,.17);
         b.box('#6d3a25',centre,.919,0,span,.131,.277);
         b.box('#434c46',centre,(height+.944)*.5,0,.078,height-.944,.12);
-        glass.box('#84c3d3',centre,(height+.944)*.5,0,span,height-.944,.056);
+        glass.box('#93b6b5',centre,(height+.944)*.5,0,span,height-.944,.056);
       }
       b.box('#424740',centre,height*.624,0,span,.069,.121);
       b.box('#ad7140',centre,height-.297,0,span,.112,.211);
@@ -163,7 +182,7 @@ export function windows(layout:GymLayout):Cutaway[] {
     }
     b.box('#78422a',0,height,0,length+.169,.165,.217);
     b.box('#d49149',0,height+.093,0,length+.187,.066,.25);
-    // Catenary-like string lights along the timber frame, never across the camera.
+    // String lights share the opacity of their timber frame.
     const lights=behind?0:Math.ceil(length/.701);
     const point=(i:number)=>v(length*(i/lights-.5),height-.476-.556*Math.sin(Math.PI*i/lights),-.27);
     for(let i=0;i<lights;i++){
@@ -173,7 +192,9 @@ export function windows(layout:GymLayout):Cutaway[] {
       bulbs.piece('globe','#ffe6a4',p.x,p.y-.181,p.z,.159,.191,.159);
     }
     const mesh=b.build();
-    const panes=glass.build(new MeshLambertMaterial({transparent:true,opacity:.216,depthWrite:false}));
+    const glazing=new MeshLambertMaterial({transparent:true,opacity:.37,depthWrite:false});
+    glazing.userData.pane=true;
+    const panes=glass.build(glazing);
     panes.traverse(o=>o.castShadow=false);
     mesh.add(panes,bulbs.build(new MeshBasicMaterial()));
     mesh.position.set(x,0,z);mesh.rotation.y=rotation;

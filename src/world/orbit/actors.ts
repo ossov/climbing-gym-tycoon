@@ -1,12 +1,14 @@
 import {
   BoxGeometry, Color, CylinderGeometry, DynamicDrawUsage, Group, IcosahedronGeometry,
-  InstancedMesh, Matrix4, MeshLambertMaterial, Object3D, Vector3,
+  InstancedMesh, Matrix4, MeshLambertMaterial, Object3D, ReplaceStencilOp, Vector3,
 } from 'three';
 import type { Look } from '../characters/style';
 import type { Pose } from './pose';
 
 const yAxis=new Vector3(0,1,0);
-const paint=new MeshLambertMaterial({flatShading:true});
+const paint=new MeshLambertMaterial({
+  flatShading:true, stencilWrite:true, stencilRef:1, stencilZPass:ReplaceStencilOp,
+});
 const shapes={
   box:new BoxGeometry(),
   limb:new CylinderGeometry(.53,.423,1,7),
@@ -162,12 +164,11 @@ export class Actors {
     const crown=offset(head,0,.376,0).applyMatrix4(this.root);
     const belt=hip.clone().applyMatrix4(this.root);
     this.root.identity();
-    if(p.rope)this.bone('#ffc559',p.rope,belt,.043);
     if(p.celebrate)for(let i=0;i<5;i++){
       const a=i*Math.PI*.4;
       this.part('facet','#ffcd41',offset(crown,Math.sin(a)*.48,.48*p.celebrate,Math.cos(a)*.48),.097,.15,.097);
     }
-    return crown;
+    return {crown,belt};
   }
 }
 

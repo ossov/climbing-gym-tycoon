@@ -3,13 +3,13 @@ import {
   IcosahedronGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, Object3D, Vector3,
 } from 'three';
 
-// Batch the static pieces by shape. Each group can still be cut away as a unit.
+// Batch the static pieces by shape. Furniture keeps its pick name per instance.
 const shapes = {
   box:new BoxGeometry(),
   wedge:new ConeGeometry(.5,1,3),
   globe:new IcosahedronGeometry(.5,1),
   bowl:new CylinderGeometry(.5,.35,1,9),
-  pine:new ConeGeometry(.5,1,7),
+  pine:new ConeGeometry(.5,1,5),
   post:new CylinderGeometry(.5,.5,1,8),
   rock:new IcosahedronGeometry(.5,0),
 };
@@ -17,13 +17,14 @@ const paint = new MeshLambertMaterial({flatShading:true});
 const up = new Vector3(0,1,0);
 
 export class Solids {
-  private pieces = new Map<BufferGeometry,{matrix:Matrix4; colour:Color}[]>();
+  name='';
+  private pieces = new Map<BufferGeometry,{matrix:Matrix4; colour:Color; name:string}[]>();
   private temp = new Object3D();
 
   private add(shape:BufferGeometry,colour:string){
     this.temp.updateMatrix();
     const items=this.pieces.get(shape)??[];
-    items.push({matrix:this.temp.matrix.clone(),colour:new Color(colour)});
+    items.push({matrix:this.temp.matrix.clone(),colour:new Color(colour),name:this.name});
     this.pieces.set(shape,items);
   }
 
@@ -51,6 +52,7 @@ export class Solids {
         mesh.setMatrixAt(i,matrix);
         mesh.setColorAt(i,colour);
       });
+      if(pieces.some(p=>p.name))mesh.userData.names=pieces.map(p=>p.name);
       mesh.castShadow=mesh.receiveShadow=true;
       group.add(mesh);
     }

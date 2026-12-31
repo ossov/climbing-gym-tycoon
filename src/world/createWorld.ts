@@ -10,11 +10,13 @@ import { stringLights } from './orbit/festival';
 import { crowd } from './orbit/climber';
 import { labels } from './orbit/labels';
 import { gymFloor, valley, windows } from './orbit/setting';
-import { visibleFrom, wallBank } from './orbit/wall';
+import { decor, pickFurniture } from './orbit/decor';
+import { wallFade } from './orbit/fade';
+import { wallBank } from './orbit/wall';
 
 export const createWorld:CreateWorld = (container, layout) => {
   const scene=new Scene();
-  const renderer=new WebGLRenderer({antialias:true,alpha:false});
+  const renderer=new WebGLRenderer({antialias:true,alpha:false,stencil:true});
   const canvas=renderer.domElement;
   canvas.tabIndex=0;
   canvas.setAttribute('aria-label','3D climbing gym. Drag to orbit and tilt. Right-drag or use two fingers to pan. Scroll or pinch to zoom.');
@@ -24,13 +26,15 @@ export const createWorld:CreateWorld = (container, layout) => {
   const updateLight=illuminate(scene,renderer);
   const landscape=valley(layout);
   const renderValley=alpine(renderer);
-  scene.add(gymFloor(layout),landscape.group);
+  const room=decor();
+  scene.add(gymFloor(layout),landscape.group,room);
   const banks=layout.zones.filter(w=>w.kind==='wall').map(wallBank);
-  const walls=[...banks,...windows(layout)];
-  for(const wall of walls)scene.add(wall.mesh);
-  for(const bank of banks)scene.add(bank.cutaway);
   const fairy=stringLights(banks);
+  const panes=windows(layout);
+  for(const wall of [...banks,...panes])scene.add(wall.mesh);
   scene.add(fairy.group,fairy.desk);
+  const fades=[...banks.map(b=>b.fade),...panes.map(wallFade),
+    wallFade({mesh:fairy.group,normal:new Vector3(0,0,1)})];
   const guests=crowd(banks);
   scene.add(guests.mesh);
 
@@ -39,6 +43,7 @@ export const createWorld:CreateWorld = (container, layout) => {
   let hoverCustomer:number|null=null,hoverRoute:string|null=null;
   let select:(id:number|null)=>void=()=>{};
   let choose:(id:string)=>void=()=>{};
+  let fixture:ReturnType<typeof pickFurniture>=null;
   let lastTick=-1, time=0;
   const towardEye=new Vector3();
   const ray=new Raycaster();
@@ -59,6 +64,7 @@ export const createWorld:CreateWorld = (container, layout) => {
   function pick(p:Vector2,click:boolean){
     clearHover();
     if(!width||!height)return false;
+    if(click)fixture=null;
     ray.setFromCamera(new Vector2(2*p.x/width-1,1-2*p.y/height),camera.eye);
     hoverRoute=overlay.hit(p)??null;
     if(!hoverRoute)hoverCustomer=overlay.hitsCustomer(p);
@@ -66,10 +72,15 @@ export const createWorld:CreateWorld = (container, layout) => {
       if(click)select(hoverCustomer);
       return true;
     }
+    const furniture=!hoverRoute?pickFurniture(room,ray):null;
+    if(furniture){
+      if(click){select(null);fixture=furniture;}
+      return true;
+    }
     if(!hoverRoute){
       let best=Infinity;
       for(const bank of banks){
-        if(!bank.mesh.visible)continue;
+        if(!bank.fade.interactive)continue;
         for(const [id,lane] of bank.lanes){
           const first=ray.intersectObject(lane.mesh)[0];
           if(first&&first.distance<best){best=first.distance;hoverRoute=id;}
@@ -78,7 +89,7 @@ export const createWorld:CreateWorld = (container, layout) => {
       // Small holds still need a comfortable touch target at room scale.
       if(!hoverRoute){
         best=10;
-        for(const bank of banks)if(bank.mesh.visible){
+        for(const bank of banks)if(bank.fade.interactive){
           for(const [id,lane] of bank.lanes)for(const hold of lane.holds){
             const d=overlay.screen(hold).distanceTo(p);
             if(d<best){best=d;hoverRoute=id;}
@@ -100,23 +111,19 @@ export const createWorld:CreateWorld = (container, layout) => {
       camera.update(dt);
       camera.eye.getWorldDirection(towardEye).negate();
       let changed=false;
-      for(const wall of walls){
-        const visible=visibleFrom(wall.normal,towardEye);
-        if(wall.mesh.visible!==visible)changed=true;
-        wall.mesh.visible=visible;
-      }
-      for(const bank of banks)bank.cutaway.visible=!bank.mesh.visible;
       for(const route of state.routes){
         if(banks.find(w=>w.zone.id===route.zoneId)?.sync(route))changed=true;
       }
       const {day,lamps}=updateLight(state.tick,changed);
       const pixels=height*camera.eye.zoom/(camera.eye.top-camera.eye.bottom);
-      fairy.update(lamps,pixels,banks.some(bank=>bank.zone.facing==='+z'&&bank.mesh.visible));
+      fairy.update(lamps,pixels);
+      for(const fade of fades)fade.update(towardEye,dt);
       landscape.update(towardEye,day);
       if(state.tick!==lastTick||!state.speed)time=lastTick=state.tick;
       else time=Math.min(lastTick+.99,time+dt*10*state.speed);
 
       overlay.begin();
+      if(fixture)overlay.fixture(fixture.name,fixture.point);
       guests.draw(state,time,dt,(g,feet,head)=>{
         overlay.customer(g,feet,head,g.id===(hoverCustomer??selected),
           dialogue&&g.speechUntil>state.tick&&g.id!==selected);
@@ -127,10 +134,10 @@ export const createWorld:CreateWorld = (container, layout) => {
     },
     onSelectCustomer(fn){select=fn;},
     onSelectRoute(fn){choose=fn;},
-    focusRoute(id){highlighted=id;},
-    focusCustomer(id){selected=id;},
+    focusRoute(id){highlighted=id;if(id!==null)fixture=null;},
+    focusCustomer(id){selected=id;if(id!==null)fixture=null;},
     zoom(factor){camera.zoom(factor);},
-    recenter(){camera.recenter();clearHover();},
+    recenter(){camera.recenter();clearHover();fixture=null;},
     setDialogue(value){dialogue=value;},
   };
 };

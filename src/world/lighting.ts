@@ -25,7 +25,7 @@ export function illuminate(scene:Scene,renderer:WebGLRenderer){
   sun.shadow.bias=-.00034;
   renderer.shadowMap.enabled=true;
   // The moving figures use contact shadows. Structural shadows only need to
-  // change with the sun, wall cutaways or a route reset.
+  // change with the sun or a route reset.
   renderer.shadowMap.autoUpdate=false;
   const bulbs=[[-9,5.7,-4.5],[-9,5.7,4],[0,5.5,-6],[8,5.5,-5],[10,5.5,5],[-1,5.5,5]].map(([x,y,z])=>{
     const light=new PointLight('#ffe6be',0,15,2);

@@ -1,5 +1,6 @@
+import { wallFade } from './fade';
 import { imprint } from './decor';
-import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial, Group, MeshBasicMaterial, Vector3 } from 'three';
+import { BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial, Group, MeshBasicMaterial, Vector3 } from 'three';
 import type { Route, WallZone } from '../../shared/contract';
 import { seeded, tint } from '../art';
 import { releaseBatches, Solids } from './solids';
@@ -16,7 +17,7 @@ export interface Lane {
   holds:Vector3[];
   label:Vector3;
   anchor:Vector3;
-  traces:Group;
+  belay?:Mesh;
 }
 
 // Local +Z is always out of the climbing surface. The two perpendicular
@@ -27,11 +28,9 @@ export function wallBank(w:WallZone){
   const slope=w.angle==='overhang'?1.32:w.angle==='slab'?-.78:0;
   const angle=Math.atan2(slope,h), height=Math.hypot(h,slope);
   const surface=(y:number)=>.18+Math.max(0,-slope)+slope*y/h;
-  const b=new Solids(), lights=new Solids(), pane=new Solids();
+  const b=new Solids(), lights=new Solids();
   const palette=colours[w.id];
-  // A lightly tinted section remains at the cut plane. A climber seen
-  // through the back of the gym still has a surface under their hands.
-  pane.piece('box',palette[2],0,h/2,surface(h/2)-.15,span,height,.06,angle);
+  const panels=new Solids();
   for(let i=0;i<3;i++){
     const x=span*(i-1)*.33;
     b.box('#353b3c',x,h+.04,surface(h)+.243,.78,.15,.35);
@@ -39,7 +38,7 @@ export function wallBank(w:WallZone){
   }
   for(let i=0;i<4;i++){
     const x=span*((i+.5)/4-.5);
-    b.piece('box',palette[0],x,h/2,surface(h/2)-.14,span/4-.014,height,.28,angle);
+    panels.piece('box',palette[0],x,h/2,surface(h/2)-.14,span/4-.014,height,.28,angle);
     // Perforated plywood, horizontal joints and contrasting panel edges.
     for(let u=-1;u<=1;u++)for(let y=.4;y<h-.1;y+=.404){
       b.piece('box',tint(palette[0],-64),x+span*u/12,y,surface(y)+.015,.038,.038,.02,angle);
@@ -54,7 +53,7 @@ export function wallBank(w:WallZone){
     b.piece('box','#e19a56',x,h/2,surface(h/2)+.102,.082,height,.035,angle);
   }
   b.box('#593323',0,h+.08,surface(h)-.075,span,.26,.54);
-  b.box('#db9052',0,h+.24,surface(h)-.075,span,.09,.58);
+  b.box('#9b643f',0,h+.24,surface(h)-.075,span,.066,.58);
   b.box(palette[2],0,.34,surface(.34)+.03,span,.24,.09);
   const cave=w.angle==='overhang';
   const bump=surface(h*.605);
@@ -80,7 +79,30 @@ export function wallBank(w:WallZone){
   const signWidth=Math.min(span*.86,w.name.length*.221+.791);
   b.box('#203d3d',0,h+.326,surface(h)+.241,signWidth,.549,.187);
   b.box('#e7bd77',0,h+.602,surface(h)+.246,signWidth,.049,.201);
+  // Cap the overhangs with timber like the original plywood banks.
+  if(slope>0){
+    b.box('#724333',0,h+.019,surface(h)*.5,span,.158,surface(h));
+  }
   const mesh=b.build();
+  if(slope!==0){
+    const cheeks=new BufferGeometry();
+    const sides:number[]=[];
+    for(const side of [-1,1]){
+      const x=side*(span*.5-.083);
+      sides.push(x,0,0, x,h,0, x,h,surface(h)-.089,
+                 x,0,0, x,h,surface(h)-.089, x,0,surface(0)-.089);
+    }
+    cheeks.setAttribute('position',new Float32BufferAttribute(sides,3));
+    cheeks.computeVertexNormals();
+    const cap=new Mesh(cheeks,new MeshLambertMaterial({color:'#80503c',side:DoubleSide}));
+    cap.receiveShadow=true;
+    mesh.add(cap);
+  }
+  // Backing is drawn after the hardware. From the interior the depth
+  // buffer preserves the grips. From the exterior it tints them gently.
+  const backing=panels.build();
+  backing.children.forEach(p=>p.renderOrder=3);
+  mesh.add(backing);
   imprint(mesh,w.name.toUpperCase(),0,h+.322,surface(h)+.341,signWidth*.889,'#fff6d5');
   // Painted facets follow the plane's actual slope and the original palette.
   const xyz:number[]=[],rgb:number[]=[];
@@ -109,18 +131,15 @@ export function wallBank(w:WallZone){
   geo.computeVertexNormals();
   const motif=new Mesh(geo,new MeshLambertMaterial({side:DoubleSide,vertexColors:true}));
   motif.receiveShadow=true;
+  motif.renderOrder=2;
   mesh.add(motif);
   mesh.add(lights.build(new MeshBasicMaterial()));
-  const cutaway=pane.build(new MeshBasicMaterial({transparent:true,opacity:.115,depthWrite:false}));
-  cutaway.children.forEach(m=>m.castShadow=false);
   mesh.position.set(w.x-(across?0:w.width/2),0,w.z-(across?w.depth/2:0));
   mesh.rotation.y=across?0:Math.PI/2;
-  cutaway.position.copy(mesh.position);
-  cutaway.rotation.copy(mesh.rotation);
   mesh.updateMatrixWorld();
   const normal=new Vector3(0,0,1).applyQuaternion(mesh.quaternion);
   const lanes=new Map<string,Lane>();
-  const ghost=new MeshBasicMaterial({transparent:true,opacity:.33,depthWrite:false});
+  const fade=wallFade({mesh,normal});
 
   function sync(route:Route){
     // A pending reset increments the command revision before the wall is free.
@@ -132,10 +151,10 @@ export function wallBank(w:WallZone){
       return false;
     }
     if(old){
+      fade.unbind(old.mesh);
       releaseBatches(old.mesh);
-      releaseBatches(old.traces);
     }
-    const batch=new Solids(),contacts=new Solids();
+    const batch=new Solids();
     const rand=seeded(w.id.charCodeAt(0)*957+route.lane*67+revision*128);
     const centre=sign*(route.lane-.5)*span/2;
     const count=Math.round((h-.64)/.371);
@@ -148,17 +167,14 @@ export function wallBank(w:WallZone){
       const size=i===count-1?.56:.35+rand()*.16-route.grade*.015;
       const twist=rand()-.5;
       // Pinches, slopers, finish jugs and a central bolt in each hold.
-      const radius=i===count-1?size*1.21:size;
+      const radius=i===count-1?size*1.12:size*.946;
       const kind=rand();
       const shape=kind>.57?'globe':'rock';
       batch.piece(shape,route.colour,x,y,z,radius,kind<.35?.198:.275,.345,.27,.2,twist);
-      batch.piece('box',tint(route.colour,-86),x,y,z+.16,.053,.053,.031,angle,0,twist);
+      batch.piece('box',tint(route.colour,-86),x,y,z+.16,.063,.063,.032,angle,0,twist);
       if(i===4||i===5||i===count-1){
         batch.piece('box',route.colour,x,y-.191,z-.043,.163,.052,.058,angle);
       }
-      // A faint trace of the grips keeps suspended climbers legible through
-      // the cut plane. It is outside the pickable, opaque route group.
-      contacts.piece('rock',route.colour,x,y,z,radius,.21,.189,.27,.2,twist);
       holds.push(mesh.localToWorld(new Vector3(x,y,z)));
     }
     const anchor=new Vector3(centre,h-.07,surface(h)+.36);
@@ -178,19 +194,32 @@ export function wallBank(w:WallZone){
     group.userData={revision,grade:route.grade,colour:route.colour};
     mesh.add(group);
     const label=mesh.localToWorld(new Vector3(centre,.465,surface(.465)+.21));
-    const traces=contacts.build(ghost);
-    traces.children.forEach(m=>m.castShadow=false);
-    cutaway.add(traces);
-    lanes.set(route.id,{route,traces,mesh:group,holds,label,anchor:mesh.localToWorld(anchor)});
+    let belay:Mesh|undefined;
+    if(w.discipline!=='boulder'){
+      belay=new Mesh(lineGeometry,lineMaterial);
+      belay.scale.y=0;
+      group.add(belay);
+    }
+    fade.bind(group);
+    lanes.set(route.id,{route,belay,mesh:group,holds,label,anchor:mesh.localToWorld(anchor)});
     return true;
   }
-  return {mesh,cutaway,normal,lanes,sync,zone:w,slope:slope/h,surface,span};
+  return {mesh,fade,normal,lanes,sync,zone:w,slope:slope/h,surface,span};
 }
 
 export type Bank=ReturnType<typeof wallBank>;
 
-// Orthographic rays are parallel. A negative facing value means this bank
-// backs onto the camera, so cut away its panels, ropes and holds together.
-export function visibleFrom(normal:Vector3,towardEye:Vector3) {
-  return normal.dot(towardEye)>.045*Math.hypot(towardEye.x,towardEye.z);
+const lineGeometry=new CylinderGeometry(.022,.022,1,7);
+const lineMaterial=new MeshLambertMaterial({color:'#ffc559'});
+const up=new Vector3(0,1,0);
+
+// The moving rope belongs to the route, not to the opaque body batches.
+export function attachLine(bank:Bank,lane:Lane,belt:Vector3){
+  const rope=lane.belay;
+  if(!rope)return;
+  const a=bank.mesh.worldToLocal(lane.anchor.clone());
+  const b=bank.mesh.worldToLocal(belt);
+  rope.position.lerpVectors(a,b,.5);
+  rope.scale.y=a.distanceTo(b);
+  rope.quaternion.setFromUnitVectors(up,b.sub(a).normalize());
 }

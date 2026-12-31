@@ -18,6 +18,6 @@ export function portrait(c:Ctx,p:Profile){
   if(look.top==='hoodie')line(c,shirt.light,2.4,[-7,8],[-3,6],[1,9],[5,7]);
   if(look.top==='jersey')line(c,look.accent,2.5,[-9,15],[9,9]);
   if(look.top==='tank')line(c,look.accent,1,[-4,7],[1,10],[5,7]);
-  drawHead(c,[.35,0],look,false,-.03,'happy',0,true);
+  drawHead(c,look);
   c.restore();
 }

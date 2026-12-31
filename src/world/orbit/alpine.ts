@@ -19,8 +19,8 @@ function range(){
   };
   for(let i=0;i<47;i++){
     const a=i*2.4+.095, r=86+rand()*42;
-    const top=new Vector3(Math.sin(a)*r,8.83+rand()*5.03,Math.cos(a)*r);
-    const width=14+rand()*18;
+    const top=new Vector3(Math.sin(a)*r,9.8+rand()*6.96,Math.cos(a)*r);
+    const width=19+rand()*17;
     const rim=Array.from({length:9},(_,j)=>{
       const t=j*Math.PI*2/9, size=width*(.72+rand()*.55);
       const base=top.clone().add(new Vector3(Math.sin(t)*size,-40,Math.cos(t)*size));
@@ -30,8 +30,8 @@ function range(){
     for(let j=0;j<9;j++){
       const p=rim[j],q=rim[(j+1)%9];
       const sun=j>2&&j<7;
-      const rock=sun?'#9bbbb4':'#6994a0';
-      face(top,q.snow,p.snow,sun?'#fff8df':'#e2efec');
+      const rock=sun?'#93b3ab':'#53818c';
+      face(top,q.snow,p.snow,sun?'#f8edcf':'#bcc8c3');
       face(p.snow,q.snow,q.base,rock);face(p.snow,q.base,p.base,rock);
     }
   }
@@ -43,7 +43,7 @@ function range(){
 
 export function alpine(renderer:WebGLRenderer){
   const valley=new Scene(), lens=new PerspectiveCamera(45,1,.1,280);
-  const haze=new Fog('#feefc7',4,161);
+  const haze=new Fog('#feefc7',12,177);
   valley.fog=haze;
   const sky=new ShaderMaterial({
     side:BackSide,depthWrite:false,
@@ -87,7 +87,7 @@ export function alpine(renderer:WebGLRenderer){
       const a=i*Math.PI/236,dist=r+rand()*1.6;
       const x=Math.sin(a)*dist,z=Math.cos(a)*dist;
       const h=1.036-j*2.12+1.872*Math.sin(7*a+j*3)+1.644*Math.sin(3*a+j)+rand()*1.91+.629*Math.sin(a*17+j);
-      const size=1.57+rand()*.94;
+      const size=1.7+rand()*1.18;
       trees.piece('pine',colour,x,h-3.14,z,size,5.05+rand()*1.64,size,0,a);
       trees.box(colour,x,h-17.7,z,3.38,27,3.61);
     }
@@ -106,7 +106,7 @@ export function alpine(renderer:WebGLRenderer){
     u.day.value=day;
     u.zenith.value.set('#192949').lerp(light.set('#9acdd0'),day).lerp(light.set('#8480ad'),warm);
     u.horizon.value.set('#6a7897').lerp(light.set('#fff1d0'),day).lerp(light.set('#f4b299'),warm);
-    u.sun.value.setFromSphericalCoords(1,Math.PI/2-.206*Math.sin(sunX*Math.PI),Math.PI*1.25-(sunX-.5)*1.26-.088);
+    u.sun.value.setFromSphericalCoords(1,Math.PI/2-.206*Math.sin(sunX*Math.PI),Math.PI*1.25+(sunX-.5)*1.26+.003);
     u.moon.value.setFromSphericalCoords(1,Math.PI/2-.144,Math.PI*1.25-.403);
     haze.color.copy(u.horizon.value);
     peaks.color.set('#616891').lerp(light.set('#fff7eb'),day);
