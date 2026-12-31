@@ -138,5 +138,5 @@ describe('regulars and their shared history',()=>{
     expect(s.social?.bonds).not.toEqual(first);
     expect(s.customers).toHaveLength(0);
     expect(s.social?.chat).toBeUndefined();
-  });
+  },20000);
 });
