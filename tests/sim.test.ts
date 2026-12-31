@@ -33,7 +33,7 @@ describe('simulation', () => {
 
   it('gets no visitors when the price is too high', () => {
     const state = createGame(7);
-    applyCommand(state, { type: 'setDayPassPrice', playerId: 'p1', price: BALANCE.priceNobodyPays });
+    applyCommand(state,GYM_LAYOUT,{ type: 'setDayPassPrice', playerId: 'p1', price: BALANCE.priceNobodyPays });
     expect(run(state, 300).nextCustomerId).toBe(1);
   });
 

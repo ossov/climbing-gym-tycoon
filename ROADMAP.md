@@ -15,6 +15,9 @@ Checked items have a playable first pass. Roped disciplines still need belaying,
 - [x] Vertical wall. **W**
 - [x] Overhang wall. **W**
 - [x] Resting area. **W**
+- [x] Six expansion rooms: floor plan, buying, routes, visitors. **S**
+- [x] Hold inventory: 15 hold types to buy and set. **S**
+- [ ] Real 3D models for the expansion rooms, replacing the placeholders. **W**
 - [ ] Lead climbing. **W** wall and rope, **S** rules
 - [ ] Top rope. **W** wall and rope, **S** rules
 - [ ] Autobelay. **W** wall and device, **S** rules
@@ -52,6 +55,7 @@ Checked items have a playable first pass. Roped disciplines still need belaying,
 - [x] Basic route resetting. **S** rules, **W** holds change
 
 ## Social simulation
+- [x] Gym Life v1 with persistent friendships, shared attempts, route queues and regular visiting times. **W + S**
 - [x] Contextual dialogue bubbles. **S** text, **W** bubbles
 - [x] Dialogue on/off toggle. **S**
 - [ ] Customer familiarity with employees. **S**

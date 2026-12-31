@@ -1,5 +1,5 @@
 import { CanvasTexture, Group, Mesh, MeshLambertMaterial, PlaneGeometry, type Raycaster, SRGBColorSpace, Vector3 } from 'three';
-import { centreX, centreZ } from '../layout';
+import { centreX, centreZ, spectatorBench } from '../layout';
 import { Solids } from './solids';
 
 // Paint only the ink on timber, fabric and signs. Each decal is mounted on
@@ -83,8 +83,11 @@ function reception(b:Solids,signs:Group){
   b.box('#213338',23.64,1.693,14.236,1.008,.632,.122);
   b.box('#5cb1ad',23.64,1.702,14.166,.926,.539,.021);
   b.box(ivory,23.64,1.687,14.303,.135,.087,.016);
-  b.box('#574639',24.94,1.266,14.719,.446,.145,.349);
-  b.piece('box','#80c3b1',24.94,1.36,14.726,.305,.059,.26,.29);
+  for(const x of [22.59,24.23,25.92]){
+    b.box('#253539',x,1.223,14.956,.252,.064,.199);
+    b.piece('box','#80c3b1',x,1.261,14.956,.197,.017,.152,.12);
+    b.box(ivory,x,1.276,14.947,.061,.009,.04);
+  }
   b.box(ivory,26.239,1.21,14.393,.554,.048,.638);
   b.box(terra,26.239,1.249,14.393,.572,.034,.66);
   b.piece('post',green,22.197,1.24,14.537,.397,.097,.397);
@@ -202,20 +205,21 @@ function training(b:Solids,signs:Group){
     b.rod(col,v(x,1.877,.54),v(x+.083,.689,.54),.04);
     b.rod(col,v(x-.083,.689,.54),v(x+.083,.689,.54),.04);
   }
-  b.box(green,24.383,.994,.091,3.442,.642,.12);
-  imprint(signs,'WARM UP',24.383,.994,.16,2.64,ivory);
+  b.box(green,24.383,3.1,.091,3.442,.642,.12);
+  imprint(signs,'WARM UP',24.383,3.1,.16,2.64,ivory);
 }
 
 export function decor(){
   const group=new Group(),b=new Solids();
   reception(b,group);lounge(b);training(b,group);
-  bench(b,5.437,13.348,true);
+  const railX=centreX+spectatorBench.railX,slabZ=centreZ+spectatorBench.galleryZ;
+  bench(b,railX,13.348,true);
   bench(b,17.236,5.537);
-  bench(b,8.886,5.537);
-  bag(b,5.29,.587,14.99,'#da8641');
+  bench(b,8.886,slabZ);
+  bag(b,railX+.07,.587,14.99,'#da8641');
   bag(b,11.193,0,5.555,'#c4523b');
   bag(b,15.256,0,5.604,'#eb9038');
-  bottle(b,7.294,.585,5.339,'#db613a');
+  bottle(b,7.294,.585,slabZ+.16,'#db613a');
   bottle(b,18.7,.585,5.38,'#6098a1');
   b.name='Chalk station';
   for(const x of [16.158,17.75]){
@@ -233,6 +237,7 @@ export function decor(){
   imprint(group,'RENTALS',21.363,1.636,19.405,1.498,ivory);
   b.box(cedar,21.363,1.416,19.354,.091,.324,.083);
   const news=new Group(),board=new Solids();
+  news.name='events-board';
   board.name='Local events';
   board.box(edge,0,1.589,0,2.782,1.99,.143);
   board.box(cedar,0,1.59,.084,2.562,1.741,.037);

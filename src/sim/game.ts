@@ -1,14 +1,17 @@
 import type { Command, GameState, GymLayout } from '../shared/contract';
+import { refreshCrews } from './gymLife/crews';
 import { BALANCE } from './balance';
 import { TICKS_PER_MINUTE } from './clock';
 import { updateCustomers } from './customers';
 import { newBook, record, updateBook } from './finance';
+import { buyHolds, holdsFor, STARTING_SPARES } from './holds';
+import { buildRoom } from './rooms';
 import { finishResets, initialRoutes, resetRoute } from './routes';
 
 export function createGame(seed: number): GameState {
   return {
     tick: 0, rng: seed | 0, speed: 1, cash: BALANCE.startingCash, dayPassPrice: BALANCE.dayPassPrice,
-    nextCustomerId: 1, customers: [], profiles: {}, routes: initialRoutes(),
+    nextCustomerId: 1, customers: [], profiles: {}, routes: initialRoutes(), rooms: [], holds: holdsFor(initialRoutes(), STARTING_SPARES),
     today: newBook(1), history: [], events: [], eventId: 0, priceVersion: 0, clockVersion: 0,
   };
 }
@@ -20,7 +23,7 @@ export function openingDay(layout: GymLayout, seed: number): GameState {
   return state;
 }
 
-export function applyCommand(state: GameState, command: Command): string | null {
+export function applyCommand(state: GameState, layout: GymLayout, command: Command): string | null {
   const actor = command.playerId === 'p1' ? 'P1' : 'P2';
   switch (command.type) {
     case 'setSpeed':
@@ -39,6 +42,10 @@ export function applyCommand(state: GameState, command: Command): string | null 
       return null;
     case 'resetRoute':
       return resetRoute(state, command.routeId, command.version, command, actor);
+    case 'buyHolds':
+      return buyHolds(state, command.holds, actor);
+    case 'buildRoom':
+      return buildRoom(state, layout, command.room, actor);
     default:
       return 'Unknown command.';
   }
@@ -46,7 +53,11 @@ export function applyCommand(state: GameState, command: Command): string | null 
 
 export function tick(state: GameState, layout: GymLayout): void {
   state.tick++;
-  if (state.tick % TICKS_PER_MINUTE === 0) updateBook(state);
+  if (state.tick % TICKS_PER_MINUTE === 0) {
+    const previous=state.today.day;
+    updateBook(state);
+    if(previous!==state.today.day)refreshCrews(state);
+  }
   updateCustomers(state, layout);
   finishResets(state);
 }
