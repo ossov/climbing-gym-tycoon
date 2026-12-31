@@ -1,147 +1,143 @@
-import * as THREE from 'three';
-import { MapControls } from 'three/addons/controls/MapControls.js';
-import type { Activity, CreateWorld, WallZone, Zone } from '../shared/contract';
+import {
+  Raycaster, Scene, Vector2, Vector3,
+  WebGLRenderer,
+} from 'three';
+import type { CreateWorld } from '../shared/contract';
+import { illuminate } from './lighting';
+import { controls, GymCamera } from './orbit/camera';
+import { alpine } from './orbit/alpine';
+import { stringLights } from './orbit/festival';
+import { crowd } from './orbit/climber';
+import { labels } from './orbit/labels';
+import { gymFloor, valley, windows } from './orbit/setting';
+import { decor, pickFurniture } from './orbit/decor';
+import { wallFade } from './orbit/fade';
+import { wallBank } from './orbit/wall';
 
-// PLACEHOLDER GRAPHICS. The world/graphics side owns this folder and should replace all of this.
+export const createWorld:CreateWorld = (container, layout) => {
+  const scene=new Scene();
+  const renderer=new WebGLRenderer({antialias:true,alpha:false,stencil:true});
+  const canvas=renderer.domElement;
+  canvas.tabIndex=0;
+  canvas.setAttribute('aria-label','3D climbing gym. Drag to orbit and tilt. Right-drag or use two fingers to pan. Scroll or pinch to zoom.');
+  container.append(canvas);
+  const camera=new GymCamera(layout);
+  const overlay=labels(container,camera.eye);
+  const updateLight=illuminate(scene,renderer);
+  const landscape=valley(layout);
+  const renderValley=alpine(renderer);
+  const room=decor();
+  scene.add(gymFloor(layout),landscape.group,room);
+  const banks=layout.zones.filter(w=>w.kind==='wall').map(wallBank);
+  const fairy=stringLights(banks);
+  const panes=windows(layout);
+  for(const wall of [...banks,...panes])scene.add(wall.mesh);
+  scene.add(fairy.group,fairy.desk);
+  const fades=[...banks.map(b=>b.fade),...panes.map(wallFade),
+    wallFade({mesh:fairy.group,normal:new Vector3(0,0,1)})];
+  const guests=crowd(banks);
+  scene.add(guests.mesh);
 
-const VIEW_HEIGHT = 36;
-const CLICK_TOLERANCE_PX = 5;
-const WALL_COLOURS = { slab: 0x8fb8a8, vertical: 0xd8b27a, overhang: 0xc97b63 };
-const WALL_TILT = { slab: -0.2, vertical: 0, overhang: 0.3 };
-const ACTIVITY_COLOURS: Record<Activity, number> = {
-  walking: 0x4f86c6,
-  checkingIn: 0xf2c14e,
-  climbing: 0xe4572e,
-  resting: 0x76b041,
-};
+  let width=0,height=0;
+  let selected:number|null=null,highlighted:string|null=null,dialogue=true;
+  let hoverCustomer:number|null=null,hoverRoute:string|null=null;
+  let select:(id:number|null)=>void=()=>{};
+  let choose:(id:string)=>void=()=>{};
+  let fixture:ReturnType<typeof pickFurniture>=null;
+  let lastTick=-1, time=0;
+  const towardEye=new Vector3();
+  const ray=new Raycaster();
 
-export const createWorld: CreateWorld = (container, layout) => {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  container.append(renderer.domElement);
-
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x20262e);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, 2));
-  const sun = new THREE.DirectionalLight(0xffffff, 2);
-  sun.position.set(10, 20, 5);
-  scene.add(sun);
-
-  const floor = new THREE.Mesh(
-    new THREE.BoxGeometry(layout.width, 0.2, layout.depth),
-    new THREE.MeshStandardMaterial({ color: 0xb9bec5 }),
-  );
-  floor.position.y = -0.1;
-  scene.add(floor);
-  for (const zone of layout.zones) scene.add(buildZone(zone));
-
-  // Equal x, y and z offsets with an orthographic camera give a true isometric view.
-  const camera = new THREE.OrthographicCamera();
-  camera.position.set(40, 43, 40);
-  const controls = new MapControls(camera, renderer.domElement);
-  controls.target.set(0, 3, 0);
-  controls.enableRotate = false;
-  controls.screenSpacePanning = true;
-  controls.minZoom = 0.6;
-  controls.maxZoom = 5;
-
-  const resize = () => {
-    const { clientWidth: width, clientHeight: height } = container;
-    if (width === 0 || height === 0) return;
-    const halfHeight = VIEW_HEIGHT / 2;
-    const halfWidth = halfHeight * (width / height);
-    camera.left = -halfWidth;
-    camera.right = halfWidth;
-    camera.top = halfHeight;
-    camera.bottom = -halfHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(width, height);
-  };
+  function resize(){
+    width=container.clientWidth; height=container.clientHeight;
+    if(!width||!height)return;
+    const dpr=Math.min(2,window.devicePixelRatio||1);
+    renderer.setPixelRatio(Math.min(1.5,dpr));
+    renderer.setSize(width,height,false);
+    camera.resize(width,height);
+    overlay.resize(width,height,dpr);
+  }
   new ResizeObserver(resize).observe(container);
   resize();
 
-  const bodyGeometry = new THREE.CapsuleGeometry(0.3, 1.1);
-  const people = new Map<number, THREE.Mesh<THREE.CapsuleGeometry, THREE.MeshStandardMaterial>>();
-
-  let selectListener: (id: number | null) => void = () => {};
-  let pressedAt = { x: 0, y: 0 };
-  renderer.domElement.addEventListener('pointerdown', (e) => {
-    pressedAt = { x: e.clientX, y: e.clientY };
-  });
-  renderer.domElement.addEventListener('click', (e) => {
-    if (Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) > CLICK_TOLERANCE_PX) return; // a drag
-    const rect = renderer.domElement.getBoundingClientRect();
-    const pointer = new THREE.Vector2(
-      ((e.clientX - rect.left) / rect.width) * 2 - 1,
-      -((e.clientY - rect.top) / rect.height) * 2 + 1,
-    );
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObjects([...people.values()])[0];
-    selectListener(hit ? (hit.object.userData.customerId as number) : null);
-  });
+  function clearHover(){hoverCustomer=null;hoverRoute=null;}
+  function pick(p:Vector2,click:boolean){
+    clearHover();
+    if(!width||!height)return false;
+    if(click)fixture=null;
+    ray.setFromCamera(new Vector2(2*p.x/width-1,1-2*p.y/height),camera.eye);
+    hoverRoute=overlay.hit(p)??null;
+    if(!hoverRoute)hoverCustomer=overlay.hitsCustomer(p);
+    if(hoverCustomer!==null){
+      if(click)select(hoverCustomer);
+      return true;
+    }
+    const furniture=!hoverRoute?pickFurniture(room,ray):null;
+    if(furniture){
+      if(click){select(null);fixture=furniture;}
+      return true;
+    }
+    if(!hoverRoute){
+      let best=Infinity;
+      for(const bank of banks){
+        if(!bank.fade.interactive)continue;
+        for(const [id,lane] of bank.lanes){
+          const first=ray.intersectObject(lane.mesh)[0];
+          if(first&&first.distance<best){best=first.distance;hoverRoute=id;}
+        }
+      }
+      // Small holds still need a comfortable touch target at room scale.
+      if(!hoverRoute){
+        best=10;
+        for(const bank of banks)if(bank.fade.interactive){
+          for(const [id,lane] of bank.lanes)for(const hold of lane.holds){
+            const d=overlay.screen(hold).distanceTo(p);
+            if(d<best){best=d;hoverRoute=id;}
+          }
+        }
+      }
+    }
+    if(click){
+      if(hoverRoute)choose(hoverRoute);
+      else select(null);
+    }
+    return !!hoverRoute;
+  }
+  controls(canvas,camera,pick,clearHover);
 
   return {
-    render(state, deltaSeconds) {
-      const present = new Set<number>();
-      for (const customer of state.customers) {
-        present.add(customer.id);
-        let mesh = people.get(customer.id);
-        if (!mesh) {
-          mesh = new THREE.Mesh(bodyGeometry, new THREE.MeshStandardMaterial());
-          mesh.userData.customerId = customer.id;
-          people.set(customer.id, mesh);
-          scene.add(mesh);
-        }
-        mesh.position.set(customer.position.x, customer.activity === 'climbing' ? 2 : 0.85, customer.position.z);
-        mesh.material.color.setHex(ACTIVITY_COLOURS[customer.activity]);
+    render(state,dt){
+      if(!width||!height)return;
+      camera.update(dt);
+      camera.eye.getWorldDirection(towardEye).negate();
+      let changed=false;
+      for(const route of state.routes){
+        if(banks.find(w=>w.zone.id===route.zoneId)?.sync(route))changed=true;
       }
-      for (const [id, mesh] of people) {
-        if (present.has(id)) continue;
-        scene.remove(mesh);
-        mesh.material.dispose();
-        people.delete(id);
-      }
-      controls.update(deltaSeconds);
-      renderer.render(scene, camera);
+      const {day,lamps}=updateLight(state.tick,changed);
+      const pixels=height*camera.eye.zoom/(camera.eye.top-camera.eye.bottom);
+      fairy.update(lamps,pixels);
+      for(const fade of fades)fade.update(towardEye,dt);
+      landscape.update(towardEye,day);
+      if(state.tick!==lastTick||!state.speed)time=lastTick=state.tick;
+      else time=Math.min(lastTick+.99,time+dt*10*state.speed);
+
+      overlay.begin();
+      if(fixture)overlay.fixture(fixture.name,fixture.point);
+      guests.draw(state,time,dt,(g,feet,head)=>{
+        overlay.customer(g,feet,head,g.id===(hoverCustomer??selected),
+          dialogue&&g.speechUntil>state.tick&&g.id!==selected);
+      });
+      overlay.routes(banks,hoverRoute??highlighted);
+      renderValley(towardEye,width/height,state.tick);
+      renderer.render(scene,camera.eye);
     },
-    onSelectCustomer(listener) {
-      selectListener = listener;
-    },
+    onSelectCustomer(fn){select=fn;},
+    onSelectRoute(fn){choose=fn;},
+    focusRoute(id){highlighted=id;if(id!==null)fixture=null;},
+    focusCustomer(id){selected=id;if(id!==null)fixture=null;},
+    zoom(factor){camera.zoom(factor);},
+    recenter(){camera.recenter();clearHover();fixture=null;},
+    setDialogue(value){dialogue=value;},
   };
 };
-
-function buildZone(zone: Zone): THREE.Object3D {
-  if (zone.kind === 'wall') return buildWall(zone);
-  const height = zone.kind === 'reception' ? 1.1 : 0.15;
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(zone.width, height, zone.kind === 'reception' ? 1 : zone.depth),
-    new THREE.MeshStandardMaterial({ color: zone.kind === 'reception' ? 0x6b4f3a : 0x7a6fa0 }),
-  );
-  mesh.position.set(zone.x, height / 2, zone.z);
-  return mesh;
-}
-
-function buildWall(zone: WallZone): THREE.Object3D {
-  const group = new THREE.Group();
-  const acrossX = zone.facing === '+z';
-  const span = acrossX ? zone.width : zone.depth;
-  const thickness = acrossX ? zone.depth : zone.width;
-
-  const mat = new THREE.Mesh(
-    new THREE.BoxGeometry(span, 0.2, thickness),
-    new THREE.MeshStandardMaterial({ color: 0x3d5a80 }),
-  );
-  mat.position.y = 0.1;
-
-  const panelGeometry = new THREE.BoxGeometry(span, zone.height, 0.3);
-  panelGeometry.translate(0, zone.height / 2, 0); // tilt from the bottom edge
-  const panel = new THREE.Mesh(panelGeometry, new THREE.MeshStandardMaterial({ color: WALL_COLOURS[zone.angle] }));
-  panel.position.z = -thickness / 2;
-  panel.rotation.x = WALL_TILT[zone.angle];
-
-  group.add(mat, panel);
-  group.position.set(zone.x, 0, zone.z);
-  if (!acrossX) group.rotation.y = Math.PI / 2;
-  return group;
-}

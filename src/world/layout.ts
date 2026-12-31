@@ -1,28 +1,68 @@
-import type { GymLayout, Vec2 } from '../shared/contract';
+import type { GymLayout, WallZone } from '../shared/contract';
 
-/** Evenly spaced standing spots along a line. */
-function row(from: Vec2, to: Vec2, count: number): Vec2[] {
-  return Array.from({ length: count }, (_, i) => {
-    const t = count === 1 ? 0.5 : i / (count - 1);
-    return { x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t };
-  });
+export const HALL = { width: 28, depth: 20, door: 24.5 } as const;
+export const centreX = HALL.width / 2;
+export const centreZ = HALL.depth / 2;
+
+function wall(id: string, name: string, discipline: WallZone['discipline'], angle: WallZone['angle'],
+  start: number, end: number, height: number): WallZone {
+  const boulder = discipline === 'boulder';
+  const mid = (start + end) / 2;
+  const span = end - start;
+  const point = (along: number, out: number) => boulder ? { x: along, z: out } : { x: out, z: along };
+  return {
+    id, name, kind: 'wall', angle, discipline, height, facing: boulder ? '+z' : '+x',
+    ...point(mid, 2.2), width: boulder ? span : 4.4, depth: boulder ? 4.4 : span,
+    spots: [0.25, 0.75].map(f => point(start + f * span, angle === 'overhang' ? 2.2 : 1.35)),
+  };
 }
 
-// Walls sit on the two far edges so the isometric camera is never blocked.
-export const GYM_LAYOUT: GymLayout = {
-  width: 28,
-  depth: 22,
-  entrance: { x: 13, z: 8 },
-  zones: [
-    { id: 'reception', kind: 'reception', name: 'Reception', x: 9, z: 7, width: 4, depth: 3, spots: row({ x: 8, z: 5 }, { x: 10, z: 5 }, 3) },
-    { id: 'rest', kind: 'rest', name: 'Resting area', x: 3, z: 3, width: 6, depth: 4, spots: [...row({ x: 1, z: 2 }, { x: 5, z: 2 }, 4), ...row({ x: 1, z: 4 }, { x: 5, z: 4 }, 4)] },
-
-    { id: 'boulder-slab', kind: 'wall', name: 'Slab boulders', angle: 'slab', discipline: 'boulder', height: 4.5, facing: '+z', x: -6, z: -9, width: 6, depth: 4, spots: row({ x: -8, z: -8 }, { x: -4, z: -8 }, 3) },
-    { id: 'boulder-vertical', kind: 'wall', name: 'Vertical boulders', angle: 'vertical', discipline: 'boulder', height: 4.5, facing: '+z', x: 1, z: -9, width: 6, depth: 4, spots: row({ x: -1, z: -8 }, { x: 3, z: -8 }, 3) },
-    { id: 'boulder-overhang', kind: 'wall', name: 'Overhang boulders', angle: 'overhang', discipline: 'boulder', height: 4.5, facing: '+z', x: 8, z: -9, width: 6, depth: 4, spots: row({ x: 6, z: -7.5 }, { x: 10, z: -7.5 }, 3) },
-
-    { id: 'lead', kind: 'wall', name: 'Lead wall', angle: 'overhang', discipline: 'lead', height: 10, facing: '+x', x: -12, z: -3, width: 4, depth: 4, spots: row({ x: -10, z: -4 }, { x: -10, z: -2 }, 2) },
-    { id: 'top-rope', kind: 'wall', name: 'Top rope wall', angle: 'vertical', discipline: 'topRope', height: 10, facing: '+x', x: -12, z: 2, width: 4, depth: 4, spots: row({ x: -11, z: 1 }, { x: -11, z: 3 }, 2) },
-    { id: 'autobelay', kind: 'wall', name: 'Autobelay wall', angle: 'vertical', discipline: 'autobelay', height: 10, facing: '+x', x: -12, z: 7, width: 4, depth: 4, spots: row({ x: -11, z: 6 }, { x: -11, z: 8 }, 2) },
+// Author positions from the back corner, then centre once for the simulation.
+const floor: GymLayout = {
+  width: HALL.width, depth: HALL.depth, entrance: { x: HALL.door, z: HALL.depth - .2 },
+  obstacles: [
+    { left:21.1, right:27.94, back:12.92, front:15.06 }, // reception
+    { left:26.38, right:27.94, back:8.55, front:12.92 },
+    { left:10.05, right:16, back:15.6, front:17.55 }, // sofa
+    { left:11.45, right:14.64, back:13.96, front:15.48 },
+    { left:8.06, right:9.87, back:13.2, front:16.85 },
+    { left:4.91, right:5.95, back:11.18, front:15.47 },
+    { left:15.32, right:19.18, back:5.05, front:6.12 },
+    { left:6.9, right:10.8, back:5.05, front:6.12 },
+    { left:23.1, right:27.81, back:5.05, front:6.12 },
+    { left:26.33, right:27.9, back:.1, front:1.22 },
+    { left:17.02, right:22.7, back:18.46, front:19.99 }, // rentals
+    { left:1.75, right:6.66, back:18.24, front:19.47 },
   ],
+  zones: [
+    { id: 'desk', name: 'Front desk', kind: 'reception', x:24, z:13.9, width:6, depth:2,
+      spots:[22.42,24.06,25.75].map(x=>({x,z:15.44})) },
+    { id: 'lounge', name: 'The lounge', kind: 'rest', x:12.56, z:14.9, width:9, depth:6,
+      spots:[{x:10.6,z:15.38},{x:15.41,z:15.38},{x:12.25,z:13.42},{x:14.1,z:13.42},{x:10.46,z:13.4}] },
+    { id: 'rail', name: 'Rope benches', kind: 'rest', x:6, z:13, width:2, depth:6,
+      spots:[11.85,13.26,14.75].map(z=>({x:6.28,z})) },
+    { id: 'chalk', name: 'Chalk station', kind: 'rest', x:17.5, z:6.5, width:8, depth:2,
+      spots:[14.25,15.95,17.65,19.44].map(x=>({x,z:6.53})) },
+    { id: 'gallery', name: 'Slab benches', kind: 'rest', x:8.9, z:6.2, width:4, depth:2,
+      spots:[7.52,8.92,10.3].map(x=>({x,z:6.46})) },
+    { id: 'warmup', name: 'Warm-up bay', kind: 'rest', x:25.45, z:2.96, width:4.94, depth:5.67,
+      spots:[23.78,25.07,26.36].map(x=>({x,z:3.02})) },
+    wall('slab', 'Sunrise slab', 'boulder', 'slab', 2.8, 9.2, 5.3),
+    wall('vert', 'Main face', 'boulder', 'vertical', 9.2, 15.6, 5.5),
+    wall('cave', 'The cave', 'boulder', 'overhang', 15.6, 22, 5.65),
+    wall('lead', 'Ridgeline', 'lead', 'overhang', 2.5, 7.1, 9.4),
+    wall('rope', 'North face', 'topRope', 'vertical', 7.1, 11.7, 9.4),
+    wall('auto', 'The spire', 'autobelay', 'vertical', 11.7, 16.3, 9.4),
+  ],
+};
+
+const centre = ({ x, z }: { x: number; z: number }) =>
+  ({ x: x - centreX, z: z - centreZ });
+export const GYM_LAYOUT: GymLayout = {
+  ...floor, entrance: centre(floor.entrance),
+  obstacles: floor.obstacles.map(o=>({
+    left:o.left-floor.width/2, right:o.right-floor.width/2,
+    back:o.back-floor.depth/2, front:o.front-floor.depth/2,
+  })),
+  zones: floor.zones.map(zone => ({ ...zone, ...centre(zone), spots: zone.spots.map(centre) })),
 };
