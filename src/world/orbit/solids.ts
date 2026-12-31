@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, type Material, Color, ConeGeometry, CylinderGeometry, Group,
-  IcosahedronGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, Object3D, Vector3,
+  IcosahedronGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, Object3D, TorusGeometry, Vector3,
 } from 'three';
 
 // Batch the static pieces by shape. Furniture keeps its pick name per instance.
@@ -12,6 +12,8 @@ const shapes = {
   pine:new ConeGeometry(.5,1,5),
   post:new CylinderGeometry(.5,.5,1,8),
   rock:new IcosahedronGeometry(.5,0),
+  dome:new IcosahedronGeometry(.5,2),
+  ring:new TorusGeometry(.34,.16,7,14),
 };
 const paint = new MeshLambertMaterial({flatShading:true});
 const up = new Vector3(0,1,0);

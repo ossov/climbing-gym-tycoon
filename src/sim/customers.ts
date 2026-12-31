@@ -1,5 +1,6 @@
 import { zonesOf, type Activity, type Archetype, type Customer, type GameState, type GymLayout, type Profile, type Route,
   type Vec2 } from '../shared/contract';
+import { holdType } from '../shared/holds';
 import { BALANCE } from './balance';
 import { clockAt, TICKS_PER_MINUTE } from './clock';
 import { pick, random, randomInt } from './random';
@@ -39,6 +40,12 @@ function newArchetype(s: GameState): number {
 /** Whether a wall is in a room built for this kind of climber. */
 const favourite = (kind: Archetype, zoneId: string) =>
   ROOM_IDS.some(id => zoneId.startsWith(id + '-') && ROOM_RULES[id].favours === kind);
+
+/** How much a route's holds appeal: loved by this kind of climber, and right for its grade. */
+function holdAppeal(kind: Archetype, { holds, grade }: Route) {
+  const { favours, grades: [easiest, hardest] } = holdType(holds);
+  return (favours === kind ? BALANCE.holdLove : 0) - (grade < easiest || grade > hardest ? BALANCE.holdMismatch : 0);
+}
 
 function chooseProfile(s: GameState): Profile | undefined {
   const active = new Set(s.customers.map(c => c.id));
@@ -129,7 +136,7 @@ function chooseRoute(s: GameState, layout: GymLayout, c: Customer) {
   for (const r of s.routes) {
     if (r.pending || s.customers.some(other => other.routeId === r.id)) continue;
     const preference = (r.id === p.project ? 1.8 : 0) + ((p.kind === 'Comp kid' && r.zoneId === 'cave') || favourite(p.kind, r.zoneId) ? 0.7 : 0);
-    const value = random(s) * 3.5 - Math.abs(r.grade - p.skill) * 0.56 + preference - Math.min(2, r.attempts * 0.025);
+    const value = random(s) * 3.5 - Math.abs(r.grade - p.skill) * 0.56 + preference + holdAppeal(p.kind, r) - Math.min(2, r.attempts * 0.025);
     if (value > score) { best = r; score = value; }
   }
   if (!best) {
@@ -186,7 +193,7 @@ function finish(s: GameState, layout: GymLayout, c: Customer) {
       r.sends++;
       s.today.sends++;
       if (project) p.project = null;
-      mood(p, project ? 9 : 3);
+      mood(p, (project ? 9 : 3) + (holdType(r.holds).favours === p.kind ? 1 : 0));
       if (project || first || random(s) < 0.28) speak(s, c, project ? 'Finally sent it!' : first ? 'My first send!' : 'Yes!');
       record(s, 'send', c.name + ' sent ' + r.name);
       act(c, 'celebrating', 18);

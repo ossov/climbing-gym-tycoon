@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decodeSave, encodeSave } from '../src/net/saves';
+import { HOLD_IDS, holdType, type HoldId } from '../src/shared/holds';
+import { freeSets } from '../src/sim/holds';
 import { zonesOf, type GameState, type RoomId } from '../src/shared/contract';
 import { BALANCE } from '../src/sim/balance';
 import { TICKS_PER_MINUTE } from '../src/sim/clock';
@@ -48,7 +50,7 @@ describe('floor plan', () => {
   });
 
   it('never overlaps two rooms', () => {
-    for (let x = -30; x < 32; x += 0.5) for (let z = -25; z < 22; z += 0.5) {
+    for (let x = -30; x < 32; x += 0.5) for (let z = -30; z < 22; z += 0.5) {
       const p = { x: x + 0.013, z: z + 0.017 };
       const count = layout.rooms.filter(r => insideOutline(p, r.outline)).length + Number(inHall(p));
       expect(count).toBeLessThanOrEqual(1);
@@ -138,7 +140,7 @@ describe('building rooms', () => {
     delete old.state.today.sales;
     delete old.state.today.building;
     expect(decodeSave(JSON.stringify(old))).toEqual(openingDay(layout, 73));
-    for (const rooms of [['training'], ['cafe', 'cafe'], ['pool'], ['cafe', 'kids']]) {
+    for (const rooms of [['training'], ['cafe', 'cafe'], ['pool']]) {
       const bad = JSON.parse(encodeSave(createGame(1)));
       bad.state.rooms = rooms;
       expect(() => decodeSave(JSON.stringify(bad))).toThrow();
@@ -168,7 +170,7 @@ describe('building rooms', () => {
     expect(sessions).toBeGreaterThan(10);
   });
 
-  it('opens saves from when the training room had climbing walls', () => {
+  it('opens saves from before a room was redesigned', () => {
     const s = createGame(5);
     s.cash = 1_000_000;
     build(s, 'comp');
@@ -187,5 +189,58 @@ describe('building rooms', () => {
     expect(opened.profiles[climber.id].project).toBeNull();
     opened.customers = fitVisitors(opened.customers, layout, opened.routes);
     for (let i = 0; i < 1200; i++) tick(opened, layout);
+  });
+});
+
+describe('hold inventory', () => {
+  const buy = (s: GameState, holds: HoldId) => applyCommand(s, layout, { type: 'buyHolds', playerId: 'p1', holds });
+  const reset = (s: GameState, holds: HoldId, i = 0) => applyCommand(s, layout, { type: 'resetRoute', playerId: 'p1',
+    routeId: s.routes[i].id, version: s.routes[i].revision, grade: 3, colour: s.routes[i].colour, holds });
+  const balanced = (s: GameState) => HOLD_IDS.every(id => freeSets(s, id) >= 0);
+
+  it('describes every hold completely', () => {
+    for (const id of HOLD_IDS) {
+      const { name, about, price, grades: [low, high], parts } = holdType(id);
+      expect(name && about).toBeTruthy();
+      expect(price).toBeGreaterThan(0);
+      expect(low >= 0 && low <= high && high <= 8).toBe(true);
+      expect(parts.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('needs a free set, frees the old one, and charges for both holds and setting', () => {
+    const s = createGame(3);
+    const old = s.routes[0].holds, cash = s.cash;
+    expect(reset(s, 'ball')).toMatch(/Buy another/);
+    expect(s.cash).toBe(cash);
+    expect(buy(s, 'ball')).toBeNull();
+    const free = freeSets(s, old);
+    expect(reset(s, 'ball')).toBeNull();
+    expect(s.routes[0].holds).toBe('ball');
+    expect(freeSets(s, 'ball')).toBe(0);
+    expect(freeSets(s, old)).toBe(free + 1);
+    expect(cash - s.cash).toBe(holdType('ball').price + BALANCE.resetCost);
+    expect(s.today.resets).toBe(cash - s.cash);
+    expect(reset(s, 'ball', 1)).toMatch(/Buy another/);
+    s.cash = 0;
+    expect(buy(s, 'jug')).toBe('Insufficient cash.');
+    expect(buy(s, 'toString' as HoldId)).toBe('Unknown holds.');
+  });
+
+  it('comes with a set for every route in a new room', () => {
+    const s = fullyBuilt();
+    expect(balanced(s)).toBe(true);
+    expect(decodeSave(encodeSave(s))).toEqual(s);
+  });
+
+  it('opens saves from before the inventory, and drops nothing already owned', () => {
+    const old = JSON.parse(encodeSave(fullyBuilt()));
+    delete old.state.holds;
+    for (const r of old.state.routes) delete r.holds;
+    expect(decodeSave(JSON.stringify(old))).toEqual(fullyBuilt());
+    const s = createGame(1);
+    s.cash = 1000;
+    buy(s, 'volume');
+    expect(decodeSave(encodeSave(s)).holds.volume).toBe(1);
   });
 });

@@ -1,14 +1,35 @@
 import { wallFade } from './fade';
-import { BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial, Group, MeshBasicMaterial, Vector3 } from 'three';
+import { BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial, Euler, Group, MeshBasicMaterial, Vector3 } from 'three';
 import type { Route, WallZone } from '../../shared/contract';
+import { holdType, type HoldId } from '../../shared/holds';
 import { seeded, tint } from '../art';
 import { releaseBatches, Solids } from './solids';
 
 const colours:Record<string,string[]>={
   slab:['#f4d5ac','#c2d7c3','#80b3a5'], vert:['#7fa3aa','#a0baba','#527b86'],
   cave:['#e78c63','#edac78','#bf5546'], lead:['#d8a478','#f3ca86','#b37b50'],
+  garden:['#8fae8b','#b3c79d','#5d8466'], kids:['#f3c66b','#f9dc97','#e08a55'],
+  comp:['#e9e6dc','#f6f3ea','#3f5a78'],
   rope:['#eed6ad','#f7e3bb','#c6916a'], auto:['#6b9d9e','#90b8b0','#46747e'],
 };
+
+const lean=new Euler(), offset=new Vector3();
+/** Bolt one hold from the catalogue onto a wall leaning at `angle`. */
+export function holdPieces(batch:Solids,id:HoldId,colour:string,x:number,y:number,z:number,size:number,angle=0,twist=0){
+  for(const {shape,at,size:[w,h,d],shade=0} of holdType(id).parts){
+    offset.set(...at).multiplyScalar(size).applyEuler(lean.set(angle,0,twist,'YXZ'));
+    const paint=shade?tint(colour,shade):colour;
+    const px=x+offset.x,py=y+offset.y,pz=z+offset.z;
+    // Discs and pyramids are modelled standing up, so tip them out of the wall.
+    if(shape==='disc')batch.piece('post',paint,px,py,pz,w*size,d*size,h*size,angle+Math.PI/2);
+    else if(shape==='wedge')batch.piece('wedge',paint,px,py,pz,w*size,d*size,h*size,angle+Math.PI/2);
+    else batch.piece(shape,paint,px,py,pz,w*size,h*size,d*size,angle,0,twist);
+  }
+  if(!holdType(id).big){
+    const front=Math.max(...holdType(id).parts.map(p=>p.at[2]+p.size[2]/2))*size;
+    batch.piece('box',tint(colour,-86),x,y,z+front,.055,.055,.03,angle,0,twist);
+  }
+}
 
 export interface Lane {
   route:Route;
@@ -30,7 +51,8 @@ export function wallBank(w:WallZone){
   const angle=Math.atan2(slope,h), height=Math.hypot(h,slope);
   const surface=(y:number)=>.18+Math.max(0,-slope)+slope*y/h;
   const b=new Solids(), lights=new Solids();
-  const palette=colours[w.id]??colours[{slab:'slab',vertical:'vert',overhang:'cave'}[w.angle]];
+  const comp=w.style==='comp';
+  const palette=colours[w.id]??colours[w.id.split('-')[0]]??colours[{slab:'slab',vertical:'vert',overhang:'cave'}[w.angle]];
   const panels=new Solids();
   for(let i=0;i<3;i++){
     const x=span*(i-1)*.33;
@@ -58,12 +80,27 @@ export function wallBank(w:WallZone){
   b.box(palette[2],0,.34,surface(.34)+.03,span,.24,.09);
   const cave=w.angle==='overhang';
   const bump=surface(h*.605);
+  if(comp){
+    // Large volumes in the open wall beside the routes, some with a round macro on top.
+    const lanes=w.spots.map((_,n)=>((n+.5)/lanesWide-.5)*span);
+    const places=[-.5,.5,...(lanesWide>1?[0]:[])].map(p=>p*(span-1.5));
+    const paint=['#3f5a78','#e4603f','#f0b840'];
+    places.forEach((x,n)=>{
+      if(lanes.some(lane=>Math.abs(lane-x)<1))return;
+      for(const [level,scale] of [[.24+n*.06,1.5],[.62+n*.08,1.25]]){
+        const y=h*level,colour=paint[(n+Number(level>.5)+w.id.charCodeAt(w.id.length-1))%3];
+        b.piece('wedge',colour,x,y,surface(y)+.2,scale,.5,scale,angle+Math.PI/2,0,.6*n);
+        b.piece('dome',tint(colour,50),x+.1,y+.12,surface(y)+.3,scale*.36,scale*.36,.4,angle);
+      }
+    });
+  }else{
   b.piece('wedge',cave?'#723e41':w.id==='vert'?'#ebb179':'#385365',0,h*.606,bump+.187,
     span*.369,.453,h*.345,angle+Math.PI/2,0,.23);
   b.piece('wedge',w.id==='auto'?'#ffbc68':'#f1e7c8',sign*(cave?-.226:.247)*span,h*.322,surface(h*.322)+.131,
     span*.282,.322,h*.235,angle+Math.PI/2,0,-.45);
+  }
   const trim=seeded(w.id.charCodeAt(0)*128);
-  for(let i=0;i<11;i++){
+  if(!comp)for(let i=0;i<11;i++){
     const y=h*(.08+.82*trim());
     b.piece('rock',i%2?'#f0e5c9':'#2e5057',span*(trim()-.5)*.149,y,surface(y)+.077,.161,.116,.174,.016,0,trim());
   }
@@ -110,7 +147,11 @@ export function wallBank(w:WallZone){
       rgb.push(c.r,c.g,c.b);
     }
   }
-  if(w.angle==='slab'){
+  if(comp){
+    patch(palette[1],[0,.5],[.46,1],[0,1]);
+    patch(palette[2],[.62,.04],[1,.04],[1,.3]);
+    patch('#e4603f',[.5,.04],[.6,.04],[1,.33],[1,.4]);
+  }else if(w.angle==='slab'){
     patch(palette[1],[0,.04],[.7,.04],[.35,.49],[0,.72]);
     patch(palette[2],[.57,.04],[1,.04],[1,.82]);
     patch('#ffefcd',[.24,.57],[.6,.04],[.68,.04]);
@@ -144,7 +185,7 @@ export function wallBank(w:WallZone){
     const revision=route.revision-Number(!!route.pending);
     const old=lanes.get(route.id);
     if(old&&old.mesh.userData.revision===revision&&old.mesh.userData.colour===route.colour
-      &&old.mesh.userData.grade===route.grade){
+      &&old.mesh.userData.grade===route.grade&&old.mesh.userData.holds===route.holds){
       old.route=route;
       return false;
     }
@@ -155,25 +196,35 @@ export function wallBank(w:WallZone){
     const batch=new Solids();
     const rand=seeded(w.id.charCodeAt(0)*957+route.lane*67+revision*128+(turned?w.id.charCodeAt(w.id.length-1)*31:0));
     const centre=sign*((route.lane+.5)/lanesWide-.5)*span;
-    const count=Math.round((h-.64)/.371);
+    const {big,parts}=holdType(route.holds);
     const holds:Vector3[]=[];
-    for(let i=0;i<count;i++){
-      const y=.53+i*(h-1.05)/(count-1);
-      const sway=.24*Math.sin(y*1.58+route.lane*2+revision);
-      const x=centre+sway+(i%2?1:-1)*(.224+rand()*.191);
-      const z=surface(y)+.086;
-      const size=i===count-1?.56:.35+rand()*.16-route.grade*.015;
-      const twist=rand()-.5;
-      // Pinches, slopers, finish jugs and a central bolt in each hold.
-      const radius=i===count-1?size*1.12:size*.946;
-      const kind=rand();
-      const shape=kind>.57?'globe':'rock';
-      batch.piece(shape,route.colour,x,y,z,radius,kind<.35?.198:.275,.345,.27,.2,twist);
-      batch.piece('box',tint(route.colour,-86),x,y,z+.16,.063,.063,.032,angle,0,twist);
-      if(i===4||i===5||i===count-1){
-        batch.piece('box',route.colour,x,y-.191,z-.043,.163,.052,.058,angle);
+    const place=(x:number,y:number,size:number,twist:number)=>
+      holdPieces(batch,route.holds,route.colour,x,y,surface(y),size,angle,twist);
+    const grip=(x:number,y:number,out:number)=>holds.push(mesh.localToWorld(new Vector3(x,y,surface(y)+out)));
+    const startTag=(x:number,y:number)=>batch.piece('box',route.colour,x,y,surface(y)+.043,.163,.052,.058,angle);
+    if(big){
+      // Few large pieces, swinging from side to side. Each gives two places to
+      // hold, so climbers can still move one hand or foot at a time.
+      const count=Math.max(5,Math.round((h-.9)/.72));
+      const depth=Math.max(...parts.map(p=>p.at[2]+p.size[2]/2));
+      for(let i=0;i<count;i++){
+        const side=i%2?1:-1,last=i===count-1;
+        const size=.78+rand()*.2;
+        const y=.62+i*(h-1.15)/(count-1),x=centre+side*(.27+rand()*.1);
+        place(x,y,size,(rand()-.5)*.5);
+        for(const s of [-1,1])grip(x+s*side*-.17*size,y+s*.2*size,depth*size*.62);
+        if(i===1||last)startTag(x,y-size*.62);
       }
-      holds.push(mesh.localToWorld(new Vector3(x,y,z)));
+    }else{
+      const count=Math.round((h-.64)/.371);
+      for(let i=0;i<count;i++){
+        const y=.53+i*(h-1.05)/(count-1),last=i===count-1;
+        const sway=.24*Math.sin(y*1.58+route.lane*2+revision);
+        const x=centre+sway+(i%2?1:-1)*(.224+rand()*.191);
+        place(x,y,last?.56:.37+rand()*.12,(rand()-.5)*.6);
+        grip(x,y,.086);
+        if(i===4||i===5||last)startTag(x,y-.23);
+      }
     }
     const anchor=new Vector3(centre,h-.07,surface(h)+.36);
     if(w.discipline!=='boulder'){
@@ -188,7 +239,7 @@ export function wallBank(w:WallZone){
       if(w.discipline==='autobelay')batch.box('#1b4c49',centre,h-.265,anchor.z-.061,.31,.47,.262);
     }
     const group=batch.build();
-    group.userData={revision,grade:route.grade,colour:route.colour};
+    group.userData={revision,grade:route.grade,colour:route.colour,holds:route.holds};
     mesh.add(group);
     const label=mesh.localToWorld(new Vector3(centre,.465,surface(.465)+.21));
     let belay:Mesh|undefined;

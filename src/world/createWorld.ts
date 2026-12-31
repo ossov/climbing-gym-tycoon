@@ -1,8 +1,8 @@
 import {
-  Raycaster, Scene, Vector2, Vector3,
+  Plane, Raycaster, Scene, Vector2, Vector3,
   WebGLRenderer,
 } from 'three';
-import type { CreateWorld, RoomId } from '../shared/contract';
+import type { CreateWorld, RoomId, Vec2 } from '../shared/contract';
 import { illuminate } from './lighting';
 import { controls, GymCamera } from './orbit/camera';
 import { alpine } from './orbit/alpine';
@@ -17,12 +17,20 @@ import { buildRoom } from './orbit/rooms';
 import type { Load } from './orbit/training';
 import { releaseBatches } from './orbit/solids';
 
+/** Whether a point is inside an outline, by counting the edges to one side of it. */
+function contains(outline:Vec2[],{x,z}:Vec2){
+  return outline.filter((a,i)=>{
+    const b=outline[(i+1)%outline.length];
+    return a.z>z!==b.z>z&&x<a.x+(b.x-a.x)*(z-a.z)/(b.z-a.z);
+  }).length%2===1;
+}
+
 export const createWorld:CreateWorld = (container, layout) => {
   const scene=new Scene();
   const renderer=new WebGLRenderer({antialias:true,alpha:false,stencil:true});
   const canvas=renderer.domElement;
   canvas.tabIndex=0;
-  canvas.setAttribute('aria-label','3D climbing gym. Drag to orbit and tilt. Right-drag or use two fingers to pan. Scroll or pinch to zoom.');
+  canvas.setAttribute('aria-label','3D climbing gym. Click a section to focus on it. Drag to orbit and tilt. Right-drag or use two fingers to pan. Scroll or pinch to zoom.');
   container.append(canvas);
   const camera=new GymCamera(layout);
   const overlay=labels(container,camera.eye);
@@ -42,6 +50,8 @@ export const createWorld:CreateWorld = (container, layout) => {
   const guests=crowd(banks);
   scene.add(guests.mesh);
 
+  let section:RoomId|null=null;
+  function home(){section=null;camera.recenter();}
   const opened:RoomId[]=[];
   const furniture=[room];
   const loads:Load[]=[];
@@ -71,7 +81,7 @@ export const createWorld:CreateWorld = (container, layout) => {
     if(board)board.visible=!opened.includes('tower');
     landscape.clear(plans);
     camera.fit(plans);
-    camera.recenter();
+    home();
     if(first)camera.update(10);
   }
 
@@ -98,6 +108,31 @@ export const createWorld:CreateWorld = (container, layout) => {
   resize();
 
   const hidden=(p:Vector3)=>behindWall(banks,p,camera.eye.getWorldDirection(new Vector3()).negate());
+  const ground=new Plane(new Vector3(0,1,0),0);
+  /** Turn the camera to the part of the gym under the pointer. */
+  function focusSection(){
+    let best=Infinity,point:Vector3|null=null,zone='';
+    for(const bank of banks)if(bank.fade.interactive){
+      const hit=ray.intersectObject(bank.mesh)[0];
+      if(hit&&hit.distance<best){best=hit.distance;point=hit.point;zone=bank.zone.id;}
+    }
+    const floorPoint=ray.ray.intersectPlane(ground,new Vector3());
+    if(floorPoint&&floorPoint.distanceTo(ray.ray.origin)<best){point=floorPoint;zone='';}
+    if(!point)return;
+    const {x,z}=point;
+    const plan=layout.rooms.find(r=>opened.includes(r.id)&&(zone?r.zones.some(w=>w.id===zone):contains(r.outline,point)));
+    if(plan&&section!==plan.id){
+      // First show the whole room. Clicking again inside it picks an exact spot.
+      const xs=plan.outline.map(p=>p.x),zs=plan.outline.map(p=>p.z);
+      const width=Math.max(...xs)-Math.min(...xs),depth=Math.max(...zs)-Math.min(...zs);
+      const tall=Math.max(3,...plan.zones.map(w=>w.kind==='wall'?w.height:0));
+      camera.focus(Math.min(...xs)+width/2,Math.min(...zs)+depth/2,Math.max(tall*.6,Math.hypot(width,depth)*.5),tall*.3);
+      section=plan.id;
+    }else if(plan||zone||(Math.abs(x)<layout.width/2&&Math.abs(z)<layout.depth/2)){
+      camera.focus(x,z,5.5,Math.max(1.4,point.y));
+      section=plan?.id??null;
+    }
+  }
   function clearHover(){hoverCustomer=null;hoverRoute=null;}
   function pick(p:Vector2,click:boolean){
     clearHover();
@@ -112,7 +147,7 @@ export const createWorld:CreateWorld = (container, layout) => {
     }
     const item=hoverRoute?null:furniture.map(f=>pickFurniture(f,ray)).find(Boolean)??null;
     if(item){
-      if(click){select(null);fixture=item;}
+      if(click){select(null);focusSection();fixture=item;}
       return true;
     }
     if(!hoverRoute){
@@ -137,7 +172,7 @@ export const createWorld:CreateWorld = (container, layout) => {
     }
     if(click){
       if(hoverRoute)choose(hoverRoute);
-      else select(null);
+      else {select(null);focusSection();}
     }
     return !!hoverRoute;
   }
@@ -183,7 +218,7 @@ export const createWorld:CreateWorld = (container, layout) => {
     focusRoute(id){highlighted=id;if(id!==null)fixture=null;},
     focusCustomer(id){selected=id;if(id!==null)fixture=null;},
     zoom(factor){camera.zoom(factor);},
-    recenter(){camera.recenter();clearHover();fixture=null;},
+    recenter(){home();clearHover();fixture=null;},
     setDialogue(value){dialogue=value;},
   };
 };

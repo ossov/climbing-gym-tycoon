@@ -40,7 +40,7 @@ Every game has the same six rooms, in the same places, at the same starting pric
 | --- | --- | --- | --- |
 | Kids' corner | $6,000 | 3 | Beginners |
 | Café | $8,000 | 0, sells food and drinks | Regulars |
-| Boulder garden | $12,000 | 6, two on a free-standing boulder | Regulars |
+| Boulder garden | $18,000 | 16: a round island, big overhangs and long slabs | Regulars |
 | Training room | $15,000 | 0, 12 training stations | Gym bros |
 | Rope tower | $20,000 | 6 | Veterans |
 | Competition wing | $30,000 | 4 | Comp kids |
@@ -49,14 +49,18 @@ Every game has the same six rooms, in the same places, at the same starting pric
 - `src/sim/rooms.ts` holds prices, running costs, routes and effects. Each room raises the visitor limit, arrivals, daily cost and the most people will pay for a day pass. Prices are first guesses to tune.
 - `src/world/orbit/rooms.ts` draws plain placeholder rooms, to be replaced with real models.
 - The training room has hangboards, pull-up bars, squat racks, dumbbells and benches instead of climbing walls. Visitors sometimes train instead of climbing, gym bros most of all. A session makes them stronger and counts as one climb of their visit. `src/world/orbit/training.ts` models the equipment and `train` in `pose.ts` moves the people.
+- Redesigning a room is safe for saves: `upgradeRooms` in `saves.ts` keeps routes whose id and name still match, adds the new ones, and sends climbers on lost routes home.
+- Competition walls use `style: 'comp'`: pale panels, large volumes and round macros.
 - `WallZone.turn` sets a wall at any angle. Main hall walls still use `facing`.
 - Moving a wall, lane or doorway changes gameplay and can break saves, so agree on it first. `tests/rooms.test.ts` checks the plan.
+
+**Holds:** `src/shared/holds.ts` is the inventory of every hold type. To add one, add an entry: its parts draw both the 3D hold and the menu picture, and the shop, route setting and saves pick it up. The gym owns sets, and one set covers one route. Players buy sets from Routes, then Hold inventory. Each hold suits a range of grades and one kind of climber, which sways who chooses the route.
 
 **Ropes:** one rope per lane. Autobelays and top ropes shorten as the climber goes up. A leader trails the rope from the floor.
 
 ## 3D view
 
-Drag with the left mouse button or one finger to orbit and tilt. Right-drag or slide two fingers to pan. Scroll or pinch to zoom around the pointer. Use **Fit gym to view** or **0** to recenter. Click a hold, grade or visitor to inspect it. Clicking furniture identifies the item in the scene.
+Drag with the left mouse button or one finger to orbit and tilt. Right-drag or slide two fingers to pan. Scroll or pinch to zoom around the pointer. Click a room to centre the view on it and orbit around it; click again inside it, or in the main hall, to centre on that exact spot. Use **Fit gym to view** or **0** to recenter. Click a hold, grade or visitor to inspect it. Clicking furniture identifies the item in the scene.
 
 **Walls always stay visible.** When a wall is between the camera and the interior, fade it to about 25% opacity like tinted glass. Once a wall is fully solid again it hides the people and labels behind it, such as in the next room. Ease both ways over a quarter of a second of real time, even while paused. Apply the same fade to window walls, beams, frames, painted panels, volumes, holds, ropes, signs and lights. Glass retains its underlying tint. Keep climbers solid, including those on a fading wall. A faded wall must let clicks through to people and furniture. Never hide a wall or replace it with stand-in geometry.
 

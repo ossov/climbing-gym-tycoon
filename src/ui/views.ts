@@ -1,8 +1,10 @@
 import { zonesOf, type Activity, type Customer, type DayBook, type GameState, type GymLayout, type RoomId, type Route,
   type Vec2 } from '../shared/contract';
 import { COLOUR_NAMES, gradeLabel, HOLD_COLOURS } from '../shared/palette';
+import { HOLD_IDS, holdType, type HoldId, type HoldPart } from '../shared/holds';
 import { BALANCE } from '../sim/balance';
 import { clockAt } from '../sim/clock';
+import { freeSets, setsInUse } from '../sim/holds';
 import { buildProblem, dailyCost, fairPrice, ROOM_IDS, ROOM_RULES, topPrice } from '../sim/rooms';
 import { icon, type Icon } from './icons';
 
@@ -59,7 +61,7 @@ export function finances(state: Readonly<GameState>) {
     <small>Day ${today.day} · ${today.admissions} admissions</small></div>
     ${row('Admission sales',signed(today.income),'positive')}
     ${state.rooms.includes('cafe')?row('Café sales',signed(today.sales),'positive'):''}
-    ${row('Route setting',money(-today.resets))}
+    ${row('Routes and holds',money(-today.resets))}
     ${row('Operations',money(-today.operations))}
     <div class="total">${row('Net today',signed(profit),profit<0?'burnt':'positive')}</div>
     ${today.building?row('New rooms (one-off)',money(-today.building)):''}
@@ -70,12 +72,40 @@ export function finances(state: Readonly<GameState>) {
 }
 
 export function routes(s:Readonly<GameState>,layout:GymLayout) {
-  return zonesOf(layout,s.rooms).filter(z=>z.kind==='wall').map(w=>`<h3>${w.name} <small>${w.discipline==='boulder'?'Boulder':w.discipline==='topRope'?'Top rope':w.discipline==='lead'?'Lead':'Autobelay'}</small></h3>
+  return `<button class="secondary" data-act="holds">Hold inventory · ${HOLD_IDS.reduce((n,id)=>n+freeSets(s,id),0)} free sets</button>`+
+  zonesOf(layout,s.rooms).filter(z=>z.kind==='wall').map(w=>`<h3>${w.name} <small>${w.discipline==='boulder'?'Boulder':w.discipline==='topRope'?'Top rope':w.discipline==='lead'?'Lead':'Autobelay'}</small></h3>
   ${s.routes.filter(r=>r.zoneId===w.id).map(r=>`<button class="list-item" data-act="route/${r.id}">
     ${colorChip(r)}<span><b>${r.name}</b><small>${r.pending?'Reset queued':r.sends+' sends · '+r.attempts+' attempts'}</small></span>${icon('next',16)}</button>`).join('')}`).join('');
 }
 
-export function setting(s:Readonly<GameState>,r:Route,grade:number,colour:string) {
+const gradeRange=(zoneId:string,id:HoldId)=>holdType(id).grades.map(g=>gradeLabel(zoneId,g)).join(' to ');
+
+/** The hold from the front, drawn from the same parts as the 3D one. */
+function holdPicture(id:HoldId,colour:string) {
+  const draw=({shape,at:[x,y],size:[w,h],shade=0}:HoldPart)=>{
+    const paint=shade>0?`color-mix(in srgb,${colour},#fff ${shade}%)`:`color-mix(in srgb,${colour},#1c2a30 ${-shade*.7}%)`;
+    const style=`style="fill:${paint}"`,l=x-w/2,r=x+w/2,t=-y-h/2,b=-y+h/2;
+    switch(shape){
+      case 'box':return `<rect ${style} x="${l}" y="${t}" width="${w}" height="${h}" rx=".04"/>`;
+      case 'wedge':return `<path ${style} d="M${x} ${t}L${r} ${b}H${l}ZM${x} ${t}V${-y+h*.15}L${r} ${b}M${x} ${-y+h*.15}L${l} ${b}"/>`;
+      case 'ring':return `<circle ${style} cx="${x}" cy="${-y}" r="${w/2}"/><circle cx="${x}" cy="${-y}" r="${w*.18}" fill="#fff9e9"/>`;
+      default:return `<ellipse ${style} cx="${x}" cy="${-y}" rx="${w/2}" ry="${h/2}"/>`;
+    }
+  };
+  return `<svg class="hold-picture" viewBox="-.75 -.75 1.5 1.5" aria-hidden="true">${holdType(id).parts.map(draw).join('')}</svg>`;
+}
+
+export function holdInventory(s:Readonly<GameState>) {
+  return `<p>One set covers one route. Taking a route down frees its set.</p>
+  ${HOLD_IDS.map((id,i)=>{
+    const {name,about,price,favours}=holdType(id);
+    return `<div class="list-item hold">${holdPicture(id,HOLD_COLOURS[i%HOLD_COLOURS.length])}<span><b>${name}</b><small>${about}</small>
+      <small>${s.holds[id]} owned · ${setsInUse(s.routes,id)} in use · V${holdType(id).grades.join('–V')} · ${favours}s</small></span>
+      <button class="buy" data-act="buy-holds/${id}" aria-label="Buy a set of ${name}" ${s.cash<price?'disabled':''}>${money(price)}</button></div>`;
+  }).join('')}`;
+}
+
+export function setting(s:Readonly<GameState>,r:Route,grade:number,colour:string,holds:HoldId) {
   const occupied=s.customers.find(c=>c.routeId===r.id);
   return `<div class="list-item current">${colorChip(r)}<span><b>${r.name}</b>
     <small>${occupied?'Reserved by '+escaped(occupied.name):'Available to climb'}</small></span></div>
@@ -84,6 +114,14 @@ export function setting(s:Readonly<GameState>,r:Route,grade:number,colour:string
     <h3>New grade</h3>
     <div class="stepper">${control('easier','minus','Easier grade')}
       <b>${gradeLabel(r.zoneId,grade)}</b>${control('harder','add','Harder grade')}</div>
+    <h3>Holds</h3><div class="holds">
+    ${HOLD_IDS.filter(id=>s.holds[id]).map(id=>{
+      const {name}=holdType(id),free=freeSets(s,id);
+      return `<button data-act="pick-hold/${id}" aria-pressed="${id===holds}" ${id!==r.holds&&free<1?'disabled':''}>
+        ${holdPicture(id,colour)}<b>${name}</b><small>${id===r.holds?'On this route':free?free+' free':'All in use'}</small></button>`;
+    }).join('')}</div>
+    <p>${holdType(holds).about} Best for ${gradeRange(r.zoneId,holds)}. ${holdType(holds).favours}s love them.</p>
+    <button class="secondary" data-act="holds">Buy more holds</button>
     <h3>Hold colour</h3><div class="swatches">
     ${HOLD_COLOURS.map((v,i)=>`<button data-act="colour/${i}" aria-label="${COLOUR_NAMES[i]}" aria-pressed="${v===colour}" style="--swatch:${v}">${v===colour?icon('check',17):''}</button>`).join('')}</div>
     <p>${occupied?'This climber will finish first. The setter reserves the route and charges you now.':'New holds go up immediately.'} Resetting clears attempts and sends for this route.</p>

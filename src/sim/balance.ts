@@ -18,6 +18,9 @@ export const BALANCE = {
   openingMinutes: 100,
   checkInMinutes: 2,
   climbMinutes: [7, 13],
+  /** How strongly holds sway the choice of route. */
+  holdLove: 0.6,
+  holdMismatch: 0.6,
   trainMinutes: [4, 8],
   /** Chance of training instead of climbing, for most visitors and for those who love it. */
   trainOdds: 0.12,

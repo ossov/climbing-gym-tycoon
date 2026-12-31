@@ -84,6 +84,18 @@ export function buildRoom(plan:RoomPlan,layout:GymLayout){
   }
   group.add(furniture,mats.build(),...loads.map(l=>l.mesh));
 
+  // Islands are hollow. Close the top with timber and a rough, mossy crown.
+  for(const {outline,height} of plan.islands??[]){
+    const x=outline.reduce((n,p)=>n+p.x,0)/outline.length,z=outline.reduce((n,p)=>n+p.z,0)/outline.length;
+    const wider=outline.map(p=>({x:x+(p.x-x)*1.1,z:z+(p.z-z)*1.1}));
+    const crown=new Solids();
+    for(let i=0;i<9;i++){
+      const a=i*2.4,r=.75*Math.sqrt(i);
+      crown.piece('rock',['#7f9a6c','#93a88a','#6d8a63'][i%3],x+r*Math.cos(a),height+.3,z+r*Math.sin(a),1.7-r*.2,.9-r*.12,1.6-r*.2,0,a);
+    }
+    group.add(slab(wider,height+.3,.3,'#9b643f'),crown.build());
+  }
+
   const doors=layout.rooms.map(r=>r.door);
   const glass=plan.glass.map(edge=>glazing(edge,middle,doors));
   const banks=walls.map(wallBank);

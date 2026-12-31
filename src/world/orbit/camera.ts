@@ -89,6 +89,14 @@ export class GymCamera {
     this.shift((x-this.width/2)*change,(y-this.height/2)*change);
   }
 
+  /** Make a spot the middle of the view, to orbit around. Keeps the current angle. */
+  focus(x:number,z:number,radius:number,y=1.6) {
+    // The floor is foreshortened, so its depth needs less of the screen than its width.
+    const {tilt}=this.goal;
+    const zoom=Math.min(this.width/(2*radius+2),this.roomHeight/(2*radius*Math.sin(tilt)+7))/this.scale(tilt);
+    Object.assign(this.goal,{x,y,z,zoom:clamp(zoom,.62,5.6)});
+  }
+
   recenter() {
     this.goal=home(this.area.x,this.area.z);
     this.goal.yaw+=TAU*Math.round((this.current.yaw-homeAngle)/TAU);

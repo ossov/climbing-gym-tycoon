@@ -20,6 +20,7 @@ interface WallSpec {
   angle: WallZone['angle'];
   height: number;
   discipline?: WallZone['discipline'];
+  style?: WallZone['style'];
   /** A point the climbing side looks at. Defaults to the middle of the room. */
   towards?: Point;
 }
@@ -33,6 +34,7 @@ interface RoomSpec {
   glass: [Point, Point][];
   walls: WallSpec[];
   rest: { name: string; spots: Point[] };
+  islands?: { outline: Point[]; height: number }[];
   stations?: { name: string; equipment: Equipment; turn: number; spots: Point[] }[];
   obstacles: Footprint[];
 }
@@ -47,7 +49,7 @@ function wall(id: string, spec: WallSpec, middle: Vec2): WallZone {
   const out = spec.angle === 'overhang' ? 2.2 : 1.35;
   return {
     id, name: spec.name, kind: 'wall', angle: spec.angle, discipline: spec.discipline ?? 'boulder',
-    height: spec.height, facing: '+z', turn: Math.atan2(nx, nz), x, z, width: length - 0.12, depth: 4,
+    height: spec.height, style: spec.style, facing: '+z', turn: Math.atan2(nx, nz), x, z, width: length - 0.12, depth: 4,
     spots: Array.from({ length: spec.lanes }, (_, lane) => {
       const along = ((lane + 0.5) / spec.lanes - 0.5) * (length - 0.12);
       return { x: x + along * nz + out * nx, z: z - along * nx + out * nz };
@@ -66,6 +68,7 @@ function room(spec: RoomSpec): RoomPlan {
     door: { from: at(spec.door[0]), to: at(spec.door[1]) },
     glass: spec.glass.map(([from, to]) => ({ from: at(from), to: at(to) })),
     obstacles: spec.obstacles,
+    islands: spec.islands?.map(({ outline: ring, height }) => ({ outline: ring.map(at), height })),
     zones: [
       ...spec.walls.map((w, i) => wall(spec.id + '-' + (i + 1), w, middle)),
       ...(spec.stations ?? []).map(({ name, equipment, turn, spots }) => {
@@ -78,6 +81,14 @@ function room(spec: RoomSpec): RoomPlan {
     ],
   };
 }
+
+// The boulder garden's island: a ring of eight walls, close to round.
+const ISLAND_AT: Point = [15, -9];
+const ISLAND_HEIGHT = 4.2;
+const ISLAND = Array.from({ length: 8 }, (_, i): Point => {
+  const turn = (i + 0.5) * Math.PI / 4;
+  return [ISLAND_AT[0] + 3.3 * Math.cos(turn), ISLAND_AT[1] + 3.3 * Math.sin(turn)];
+});
 
 export const ROOMS: RoomPlan[] = [
   room({
@@ -106,18 +117,25 @@ export const ROOMS: RoomPlan[] = [
   }),
   room({
     id: 'garden', name: 'Boulder garden', via: null,
-    outline: [[14, 0], [14, -7], [18, -12], [29, -12], [29, 0]],
+    outline: [[3, 0], [3, -10], [9, -18], [23, -18], [29, -12], [29, 0]],
     door: [[22.6, 0], [24.6, 0]],
-    glass: [[[14, 0], [14, -1]], [[28, -12], [29, -12]], [[29, -12], [29, 0]], [[29, 0], [28, 0]]],
+    glass: [[[3, 0], [3, -10]], [[29, -12], [29, 0]]],
     walls: [
-      { name: 'Garden wall', from: [14, -1], to: [14, -7], lanes: 1, angle: 'vertical', height: 4.8 },
-      { name: 'The prow', from: [14, -7], to: [18, -12], lanes: 1, angle: 'overhang', height: 4.8 },
-      { name: 'Long slab', from: [18, -12], to: [28, -12], lanes: 2, angle: 'slab', height: 4.8 },
-      { name: 'Island front', from: [18.8, -5.2], to: [22.2, -5.2], lanes: 1, angle: 'vertical', height: 4, towards: [20.5, 0] },
-      { name: 'Island back', from: [18.8, -5.2], to: [22.2, -5.2], lanes: 1, angle: 'vertical', height: 4, towards: [20.5, -12] },
+      ...ISLAND.map((from, i): WallSpec => {
+        const to = ISLAND[(i + 1) % ISLAND.length];
+        // Every face looks away from the middle of the island.
+        const towards: Point = [from[0] + to[0] - ISLAND_AT[0], from[1] + to[1] - ISLAND_AT[1]];
+        return { name: 'Island ' + ['south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east', 'east'][i],
+          from, to, towards, lanes: 1, angle: 'vertical', height: ISLAND_HEIGHT };
+      }),
+      { name: 'The wave', from: [3, -10], to: [9, -18], lanes: 2, angle: 'overhang', height: 5.6 },
+      { name: 'The big roof', from: [9, -18], to: [16, -18], lanes: 2, angle: 'overhang', height: 5.6 },
+      { name: 'Long slab', from: [16, -18], to: [23, -18], lanes: 2, angle: 'slab', height: 5 },
+      { name: 'Corner slab', from: [23, -18], to: [29, -12], lanes: 2, angle: 'slab', height: 5 },
     ],
-    rest: { name: 'Boulder garden', spots: [[16.5, -2], [26, -3.5], [27, -7], [24.3, -6.3], [25, -8.8]] },
-    obstacles: [box(18.7, -5.7, 22.3, -4.7)],
+    islands: [{ outline: ISLAND, height: ISLAND_HEIGHT }],
+    rest: { name: 'Boulder garden', spots: [[5.5, -2.5], [8.5, -2.2], [12, -2], [18.5, -2.2], [26, -3], [26.5, -7], [5, -7]] },
+    obstacles: [box(11.9, -10.35, 18.1, -7.65), box(13.65, -12.1, 16.35, -5.9), box(12.8, -11.2, 17.2, -6.8)],
   }),
   room({
     id: 'comp', name: 'Competition wing', via: null,
@@ -125,9 +143,9 @@ export const ROOMS: RoomPlan[] = [
     door: [[28, 2.75], [28, 4.7]],
     glass: [[[28, 0], [41, 0]], [[39, 13], [28, 13]]],
     walls: [
-      { name: 'Qualifier', from: [41, 0], to: [43, 4], lanes: 1, angle: 'vertical', height: 5.8 },
-      { name: 'Finals wall', from: [43, 4], to: [43, 9], lanes: 1, angle: 'overhang', height: 5.8 },
-      { name: 'Coordination slab', from: [43, 9], to: [39, 13], lanes: 2, angle: 'slab', height: 5.8 },
+      { name: 'Qualifier', from: [41, 0], to: [43, 4], lanes: 1, angle: 'vertical', height: 5.8, style: 'comp' },
+      { name: 'Finals wall', from: [43, 4], to: [43, 9], lanes: 1, angle: 'overhang', height: 5.8, style: 'comp' },
+      { name: 'Coordination slab', from: [43, 9], to: [39, 13], lanes: 2, angle: 'slab', height: 5.8, style: 'comp' },
     ],
     rest: { name: 'Competition stands', spots: [[31, 3], [31.5, 9.2], [34.3, 6.5], [33.8, 11.2], [36.4, 2.6]] },
     obstacles: [box(30, 5.2, 33.5, 8)],

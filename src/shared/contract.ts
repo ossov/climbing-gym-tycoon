@@ -39,6 +39,8 @@ export interface WallZone extends ZoneBase {
    * When set, it replaces `facing`, x and z are the middle of the wall's foot, and width is its length.
    */
   turn?: number;
+  /** Competition walls are smooth and pale, with large volumes. */
+  style?: 'comp';
 }
 
 export type Equipment = 'pullUpBar' | 'hangboard' | 'squatRack' | 'dumbbells' | 'bench';
@@ -77,6 +79,8 @@ export interface RoomPlan {
   door: Edge;
   /** The room this one is entered from; null is the main hall. */
   via: RoomId | null;
+  /** Free-standing boulders with walls all the way round. */
+  islands?: { outline: Vec2[]; height: number }[];
   /** Outer edges without a climbing wall. */
   glass: Edge[];
   zones: Zone[];
@@ -108,7 +112,12 @@ export interface Profile {
   lastVisit: number;
 }
 
-export interface Setting { grade: number; colour: string }
+export interface Setting {
+  grade: number;
+  colour: string;
+  /** An id from HOLDS in `holds.ts`. */
+  holds: import('./holds').HoldId;
+}
 export interface Route extends Setting {
   id: string;
   name: string;
@@ -176,6 +185,8 @@ export interface GameState {
   routes: Route[];
   /** Open expansion rooms, in the order they were built. */
   rooms: RoomId[];
+  /** Sets of each hold the gym owns, including those on the walls. */
+  holds: Record<import('./holds').HoldId, number>;
   today: DayBook;
   history: DayBook[];
   events: GymEvent[];
@@ -191,7 +202,10 @@ export type PlayerId = 'p1' | 'p2';
 export type Command =
   | { type: 'setSpeed'; playerId: PlayerId; speed: Speed; version?: number }
   | { type: 'setDayPassPrice'; playerId: PlayerId; price: number; version?: number }
-  | { type: 'resetRoute'; playerId: PlayerId; routeId: string; version: number; grade: number; colour: string }
+  | { type: 'resetRoute'; playerId: PlayerId; routeId: string; version: number; grade: number; colour: string;
+      /** Leave out to reuse the holds already there. */
+      holds?: import('./holds').HoldId }
+  | { type: 'buyHolds'; playerId: PlayerId; holds: import('./holds').HoldId }
   | { type: 'buildRoom'; playerId: PlayerId; room: RoomId };
 
 // ---------- World view: implemented by src/world ----------
