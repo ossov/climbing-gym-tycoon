@@ -72,7 +72,7 @@ export function setting(s:Readonly<GameState>,r:Route,grade:number,colour:string
 }
 
 export function climbers(s:Readonly<GameState>,layout:GymLayout) {
-  return `<div class="subheading">${s.customers.length} inside · ${s.customers.filter(c=>s.profiles[c.id].visits>1).length} returning · ${mood(s)} happy</div>
+  return `<div class="subheading">${s.customers.filter(c=>s.profiles[c.id].visits>1).length} returning · ${mood(s)} happy</div>
   ${s.customers.map(c=>`<button data-act="person/${c.id}" class="list-item">
   <canvas width="96" height="96" data-profile="${c.id}"></canvas>
   <span><b>${escaped(c.name)}</b><small>${escaped(activity(s,c,layout))}</small></span>${icon('next',16)}</button>`).join('')||

@@ -2,6 +2,7 @@ import type { ClimberLife, Customer, GameState, Profile, Strength, Visit } from 
 import { BALANCE } from '../balance';
 import { TICKS_PER_MINUTE } from '../clock';
 import { random } from '../random';
+import { bond } from './bonds';
 
 const rules=BALANCE.life;
 export const bound=(n:number,min=0,max=1)=>Math.min(max,Math.max(min,n));
@@ -38,7 +39,7 @@ export function strongest(life:ClimberLife){
 export function newVisit(s:GameState,c:Customer):Visit {
   const p=s.profiles[c.id],{traits:t}=lifeOf(p);
   const friend=s.customers.some(g=>g!==c&&g.zoneId&&
-    (s.social?.bonds[Math.min(c.id,g.id)+'/'+Math.max(c.id,g.id)]?.meetings??0)>=BALANCE.social.friendMeetings);
+    (bond(s,c.id,g.id)?.meetings??0)>=BALANCE.social.friendMeetings);
   const goal=p.project&&t.persistence>.27?'project':friend&&t.sociability>.48?'social':
     t.curiosity>.69?'explore':t.competition>.66?'train':'climb';
   const [short,long]=rules.sessionMinutes;

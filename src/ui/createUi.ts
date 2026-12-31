@@ -5,13 +5,15 @@ import { BALANCE } from '../sim/balance';
 import { HOLD_COLOURS } from '../shared/palette';
 import { graphic, icon, logo, tabs, type Tab } from './icons';
 import { climbers, control, finances, logbook, money, mood, pricing, profile, routes, setting, timeOf } from './views';
+import { activity } from './profile';
+import { crewDetail, crewList, rosterTabs } from './crews';
 import './ui.css';
 
-type Panel = Tab | 'settings' | 'profile' | 'route' | 'game' | 'help';
+type Panel = Tab | 'crew' | 'settings' | 'profile' | 'route' | 'game' | 'help';
 const cameraHelp='<h3>Look around</h3><p>Drag with the left mouse button or one finger to orbit and tilt. Right-drag or slide two fingers to pan. Scroll or pinch to zoom. Press 0 or use Fit gym to view to recenter.</p>';
 const titles: Record<Panel,string> = {
   pricing:'Day pass', routes:'Route setting', climbers:'Climbers', finances:'Finances', log:'Logbook',
-  profile:'Climber profile', route:'Reset route', game:'My gym', settings:'Settings', help:'How to play',
+  crew:'Climbing crew', profile:'Climber profile', route:'Reset route', game:'My gym', settings:'Settings', help:'How to play',
 };
 const tabIds=Object.keys(tabs) as Tab[];
 const speed: Speed[]=[0,1,2,4];
@@ -67,6 +69,7 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
   let panel:Panel|null=null,customer=0,routeId='',grade=0,colour='',price=0,version=0;
   let dialogue=true, notification=0, lastTick=-1, lastEvent=-1, lastStatus='', lastBody='';
   let pending=false;
+  let showCrews=false,crewId=0,fromCrew=false;
   function notify(message:string) {
     clearTimeout(notification);
     alert.textContent=message;alert.hidden=false;
@@ -88,23 +91,25 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
     drawer.hidden=panel===null;
     world.focusCustomer(panel==='profile'?customer:null);
     world.focusRoute(panel==='route'?routeId:null);
-    const selected=panel==='profile'?'climbers':panel==='route'?'routes':panel;
+    const selected=panel==='profile'||panel==='crew'?'climbers':panel==='route'?'routes':panel;
     for(const n of root.querySelectorAll<HTMLElement>('nav button'))n.setAttribute('aria-pressed',String(n.dataset.act===selected));
     if(!panel) return;
     if(panel==='pricing') {price=session.state.dayPassPrice;version=session.state.priceVersion;}
     text('h2',titles[panel]);
-    find('[data-act=back]').hidden=!['route','profile','help'].includes(panel);
+    find('[data-act=back]').hidden=!['route','profile','help','crew'].includes(panel);
     lastBody='';
     renderPanel(session.state);
     content.scrollTop=0;
   }
   function selectCustomer(id:number|null) {
     if(id===null) {show(null);return;}
+    fromCrew=panel==='crew';
     customer=id;show('profile');
   }
   function selectRoute(id:string) {
     const r=session.state.routes.find(a=>a.id===id);
     if(!r)return;
+    if(panel!=='route')fromCrew=panel==='crew';
     routeId=r.id;grade=r.grade;colour=r.colour;version=r.revision;
     show('route');
   }
@@ -116,7 +121,8 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
       case 'pricing':return pricing(price,s);
       case 'finances':return finances(s);
       case 'log':return logbook(s);
-      case 'climbers':return climbers(s,layout);
+      case 'climbers':return rosterTabs(s,showCrews)+(showCrews?crewList(s):climbers(s,layout));
+      case 'crew':return crewDetail(s,crewId,c=>activity(s,c,layout));
       case 'profile':return profile(s,customer,layout);
       case 'routes':return routes(s,layout);
       case 'route':return setting(s,s.routes.find(r=>r.id===routeId)!,grade,colour);
@@ -135,7 +141,7 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
         <h3>Keyboard shortcuts</h3><p>Space to pause or resume. Use 1, 2 or 4 for speed. Press + or − to zoom, 0 to centre, and Esc to close a panel.</p>`;
       case 'help':return `<h3>Cover the daily costs</h3>
         <p>Set admission prices and keep climbers happy. Aim to earn ${money(BALANCE.dailyCost)} plus any route costs before 10 PM.</p>
-        <h3>Watch the climbers</h3><p>Select a visitor to see today’s goal, their current project and their climbing history. Open a friend’s portrait to see what they remember, even after they leave.</p>
+        <h3>Watch the climbers</h3><p>Select a visitor to see today’s goal, their current project and their climbing history. Open a friend’s portrait to see what they remember, even after they leave. Under Climbers, open Crews to follow groups that meet over several days, share projects and plan weekly sessions.</p>
         <h3>Set the walls</h3><p>Select a hold or open Routes. Change a grade and choose new holds. Keep some easy climbs for beginners and harder projects for regulars.</p>
         ${cameraHelp}<p>Near walls turn translucent. Click through them to select a climber or identify furniture. Use the speech button to show or hide dialogue.</p>`;
       default:return '';
@@ -228,9 +234,15 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
     const [action,arg]=btn.dataset.act!.split('/');
     switch(action) {
       case 'speed':setSpeed(Number(arg) as Speed);return;
+      case 'here':case 'crews':
+        showCrews=action==='crews';show('climbers');return;
+      case 'crew':crewId=Number(arg);showCrews=true;show('crew');return;
       case 'person':selectCustomer(Number(arg));return;
       case 'route':selectRoute(arg);return;
-      case 'back':show(panel==='route'?'routes':panel==='profile'?'climbers':'settings');return;
+      case 'back':
+        if(fromCrew&&(panel==='profile'||panel==='route'))show('crew');
+        else show(panel==='route'?'routes':panel==='profile'||panel==='crew'?'climbers':'settings');
+        return;
       case 'close':show(null);return;
       case 'talk':case 'speech':toggleDialogue();break;
       case 'zoom-in':world.zoom(1.22);return;

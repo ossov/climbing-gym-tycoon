@@ -8,6 +8,8 @@ import { afterClimb, oneLiner, updateTalk } from './dialogue';
 import { exertion, inLine } from './turns';
 import { demandAt, noteArrival, scheduledGuest } from './attendance';
 import { decide, freeSpots } from './gymLife/decisions';
+import { crewAttempt } from './gymLife/crews';
+import { meetup } from './gymLife/meetups';
 import { lifeOf, visitOf } from './gymLife/personality';
 import { finishAttempt, startAttempt } from './gymLife/projects';
 import { finishBreak, needs } from './gymLife/needs';
@@ -27,7 +29,9 @@ function chooseProfile(s: GameState): Profile | undefined {
   const available=all.filter(p=>!active.has(p.id));
   const expected=scheduledGuest(s,available);
   if(expected)return expected;
-  const free=available.filter(p=>!p.routine);
+  const plan=meetup(s,available);
+  if(plan.guest)return plan.guest;
+  const free=available.filter(p=>!p.routine&&!plan.held.has(p.id));
   // An all-day pass holder may come back for a second session on a
   // project, but only after a real break. Regulars follow their routine.
   const today=clockAt(s.tick).day;
@@ -226,6 +230,7 @@ function finish(s: GameState, layout: GymLayout, c: Customer) {
     rememberAttempt(s, c, r);
     const project=p.project===r.id;
     finishAttempt(s,c,r);
+    crewAttempt(s,c,r,witness(s,c));
     if (c.completes) {
       p.sends++;
       r.sends++;

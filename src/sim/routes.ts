@@ -24,6 +24,7 @@ export function finishResets(state: GameState) {
   for (const r of state.routes) {
     if (!r.pending || state.customers.some(c => c.routeId === r.id)) continue;
     for (const p of Object.values(state.profiles)) forgetSetting(p,r,state.tick);
+    for(const crew of state.social?.crews??[])if(crew.project?.route===r.id)delete crew.project;
     Object.assign(r, r.pending);
     r.pending = null;
     r.sends = r.attempts = 0;

@@ -40,6 +40,11 @@ export const BALANCE = {
     easyEffort: .21, hardEffort: .45, steepEffort: .07, recoveryPerTick: .0036,
     slowWalk: .14, slowClimb: .16, filmChance: .57, filmLeadTicks: 21,
   },
+  crews: {
+    maxSize:5, inactiveDays:21, quietDays:28,
+    meetingWindow:25, planChance:.78, inviteChance:.68,
+    styleWeight:.56, sharedWall:.75, projectWeight:1.65, watchWeight:1.28, takeBreak:.85,
+  },
   social: {
     friendMeetings: 2, partnerMeetings: 4, partnerClimbs: 2,
     returnWithFriend: .58, companionWeight: .88,

@@ -1,6 +1,8 @@
 import type { Customer, GameState, Route } from '../../shared/contract';
 import { BALANCE } from '../balance';
 import { bond, revision } from '../relationships';
+import { crewFor } from './crews';
+import { clockAt } from '../clock';
 import { experience } from './projects';
 
 // Speaker order matters. Only the person who did something can claim it.
@@ -11,6 +13,28 @@ export function topics(s:GameState,a:Customer,b:Customer){
   const friends=!!link&&link.meetings>=BALANCE.social.friendMeetings;
   const lines:string[][]=[];
   const current=(id?:string|null)=>s.routes.find(r=>r.id===id&&!r.pending);
+  const crew=crewFor(s,a.id);
+  if(crew?.members.includes(b.id)){
+    const lastSend=crew.lastSend;
+    const sent=current(lastSend?.route);
+    if(lastSend?.climber===b.id&&lastSend.tick>=listener.lastVisit&&sent?.revision===lastSend.revision)
+      lines.push(['you got '+sent.name.toLowerCase()+'?', 'yeah, finally'],['can you show me '+sent.name.toLowerCase()+'?', 'yeah, after this']);
+    const r=current(crew.project?.route);
+    if(r&&crew.project?.revision===r.revision&&crew.project.participants.includes(b.id)&&!experience(listener,r)?.sends){
+      const name=r.name.toLowerCase();
+      if((b.fatigue??0)>.6)lines.push(['another go on '+name+'?', 'give me a minute']);
+      if(experience(speaker,r)?.sends)lines.push(['want beta on '+name+'?', 'one more go first']);
+      else if(crew.project.participants.includes(a.id))
+        lines.push(['back on '+name+'?', 'yeah, you first'],['we still stuck on '+name+'?', 'yep']);
+    }
+    if(crew.sessions>1&&(clockAt(s.tick).day-1)%7===crew.weekday)
+      lines.push(['same time next week?', 'yeah, should be here']);
+    const other=crew.members.find(id=>a.id!==id&&b.id!==id&&s.customers.some(g=>g.id===id&&g.activity==='climbing'&&g.ticksLeft>BALANCE.social.shortChatTicks));
+    if(other){
+      const name=s.profiles[other].name.split(' ')[0].toLowerCase();
+      lines.push(['where’s '+name+'?', 'on the wall']);
+    }
+  }
   const goal=current(speaker.project);
   const last=current(a.visit?.lastRoute);
   const recent=last&&last.revision===a.visit?.lastRevision?last:undefined;

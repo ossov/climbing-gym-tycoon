@@ -3,6 +3,7 @@ import { BALANCE } from '../balance';
 import { random } from '../random';
 import { bond, distance, nextInLine, watchSpot } from '../relationships';
 import { inLine, waitForRoute } from '../turns';
+import { crewFor, crewStyle } from './crews';
 import { ability, experience } from './projects';
 import { lifeOf, visitOf } from './personality';
 
@@ -42,6 +43,9 @@ export function decide(s:GameState,layout:GymLayout,c:Customer):Choice {
   const crowded=s.routes.filter(r=>r.pending||s.customers.some(g=>g!==c&&g.routeId===r.id)).length;
   const ready=v.breaks>=rules.maxBreaks;
   const partner=watchSpot(s,layout,c);
+  const crew=crewFor(s,c.id);
+  const style=crew&&crewStyle(s,crew);
+  const alongside=(zone:string)=>crew&&s.customers.some(g=>g!==c&&g.zoneId===zone&&crew.members.includes(g.id));
   let best:Choice|undefined,score=-Infinity;
   function offer(value:number,choice:Choice){
     if(value>score){score=value;best=choice}
@@ -56,7 +60,12 @@ export function decide(s:GameState,layout:GymLayout,c:Customer):Choice {
       const intent=p.project===r.id?'project':!v.warmed||r.grade<p.skill-1?'easy':
         r.grade>=p.skill?'challenge':'explore';
       const value=routeValue(p,r,v,fatigue)+random(s)*1.24+(together?BALANCE.social.sharedWallPreference*t.sociability:0);
-      offer(value,{kind:'climb',route:r,intent});
+      const shared=crew?.project;
+      const project=shared?.route===r.id&&shared.revision===r.revision&&!experience(p,r)?.sends&&
+        Math.abs(ability(p,r)-r.grade)<=BALANCE.turns.maxGradeGap;
+      const draw=project?BALANCE.crews.projectWeight:alongside(r.zoneId)?BALANCE.crews.sharedWall*t.sociability:0;
+      const fit=project&&style==='project'||style==='explore'&&alongside(r.zoneId)&&!experience(p,r);
+      offer(value+draw+(fit?BALANCE.crews.styleWeight:0),{kind:'climb',route:r,intent});
     }
     const place=waitForRoute(s,layout,c,!!best);
     if(place){
@@ -68,7 +77,8 @@ export function decide(s:GameState,layout:GymLayout,c:Customer):Choice {
   if(partner){
     const shared=s.profiles[partner.g.id].project===partner.r.id;
     const friend=partner.link.meetings>=BALANCE.social.friendMeetings;
-    offer(5.15+1.6*t.sociability+1.42*t.generosity+(shared?.94:0)+(friend?1.05:0)+random(s),
+    const team=crew?.members.includes(partner.g.id)?BALANCE.crews.watchWeight:0;
+    offer(team+5.15+1.6*t.sociability+1.42*t.generosity+(shared?.94:0)+(friend?1.05:0)+random(s),
       {kind:'watch',partner});
   }
   if(ready&&best)return best;
@@ -116,7 +126,9 @@ export function decide(s:GameState,layout:GymLayout,c:Customer):Choice {
       // even when the closest friend is at the other end of the bench.
       const company=other.visit?.intent==='company'||other.visit?.intent==='recover';
       const draw=(company?.7:0)+Math.min(2,Math.max(0,circle-1))*BALANCE.social.companionWeight;
-      const interest=2.78+2.52*t.sociability+familiarity+draw+(v.goal==='social'?.66:0);
+      const team=crew?.members.includes(other.id)?BALANCE.crews.takeBreak:0;
+      const companyWeight=team&&style==='social'?BALANCE.crews.styleWeight:0;
+      const interest=team+companyWeight+2.78+2.52*t.sociability+familiarity+draw+(v.goal==='social'?.66:0);
       offer(interest+random(s)*.85,{kind:'break',intent:'company',spot,companion:other.id});
     }
   }

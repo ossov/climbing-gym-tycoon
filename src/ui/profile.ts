@@ -8,6 +8,7 @@ import { distance, relationship } from '../sim/relationships';
 import { inLine } from '../sim/turns';
 import { escaped, colorChip, timeOf } from './format';
 import { icon } from './icons';
+import { crewLink } from './crews';
 
 const goals:Record<Visit['goal'],string>={
   project:'Finish a project',social:'Climb with friends',explore:'Try new routes',
@@ -96,6 +97,7 @@ function memoryText(s:Readonly<GameState>,event:Memory){
     case 'sent':return 'Sent '+what+(event.tries&&event.tries>1?' on try '+event.tries:'');
     case 'project':return 'Picked a project · '+what;
     case 'trained':return 'Trained on the hangboard';
+    case 'crew':return 'Joined a crew with '+event.companions?.map(id=>nameOf(s,id)).join(' and ');
   }
 }
 
@@ -139,6 +141,7 @@ export function profile(s:Readonly<GameState>,id:number,layout:GymLayout){
       ${c?.visit?`<div>${c.visit.goalMet?'<b>Goal met</b>':'Goal'} · ${goals[c.visit.goal]}</div>`:''}
       <div>${routine(p)}</div>
     </div>
+    ${crewLink(s,id)}
     <div class="totals">
       <div><b>${p.visits}</b>Visits</div><div><b>${p.sends}</b>Sends</div>
       <div><b>${p.satisfaction}%</b>Satisfaction</div>

@@ -124,6 +124,41 @@ header{position:absolute;top:17px;left:20px;right:20px;display:flex;align-items:
 .grade{display:grid;place-items:center;font-size:12px;font-weight:900;min-width:42px;height:41px;border-radius:9px;background:#2a4944;color:#fff6d8;border-top:7px solid var(--hold)}
 .swatches button{height:35px;width:35px;background:var(--swatch);border-radius:50%;box-shadow:inset 1px -3px #0002}
 .swatches button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+.roster-tabs{display:flex;gap:3px;padding:4px;background:#eae4cd;border-radius:14px;margin-bottom:14px}
+.roster-tabs+.subheading{margin-top:0}
+.roster-tabs button{flex:1;min-height:35px;border-radius:10px;font-size:13px;font-weight:750}
+.roster-tabs button b{font-size:12px;opacity:.8}
+.roster-tabs button[aria-pressed=true]{background:#274d43;color:var(--paper);box-shadow:0 2px 2px #274d4328}
+.roster-tabs button[aria-pressed=true] b{color:#ffd479;opacity:1}
+.roster-tabs button[aria-pressed=false]:hover{background:#f6f1da}
+.empty-crew{padding:18px 8px 6px;text-align:center;color:#406d59}
+.empty-crew strong{display:block;margin-top:7px;font-size:18px;color:var(--ink)}
+.crew-row{display:flex;gap:6px;align-items:center;width:100%}
+.crew-faces{display:flex;align-items:center;margin-right:auto}
+.crew-faces canvas{width:35px;height:35px;background:#dfb16f;border-radius:50%;border:2px solid var(--paper)}
+.crew-faces canvas:nth-child(2n){background:#bdd8c5}
+.crew-faces canvas:nth-child(3n){background:#d4c5e3}
+.crew-faces canvas+canvas{margin-left:-9px}
+.crew-card{display:flex;flex-direction:column;align-items:flex-start;width:100%;padding:12px;margin-bottom:11px;text-align:left;border:1px solid #dcd2b7;border-radius:15px;background:#f9f0d9;gap:4px;box-shadow:0 2px 0 #e4dbbc}
+.crew-card:hover,.crew-link:hover{background:#f2e4be}
+.crew-card strong{font-size:16px;font-weight:800;line-height:1.2}
+.crew-card small{margin-left:auto;font-weight:700;font-size:12px;color:#58675d}
+.crew-card .present{display:inline-flex;align-items:center;gap:5px;color:#246349}
+.crew-card .present:before{content:"";width:7px;height:7px;border-radius:50%;background:#48895c}
+.crew-card .crew-names{font-size:12px;font-weight:550;color:#47594d}
+.crew-route{display:flex;align-items:center;gap:6px;font-size:12px;margin-top:3px}
+.crew-route i{width:9px;height:9px;border-radius:50%}
+.crew-banner{border-radius:15px 15px 0 0;padding:14px;background:#234a42;color:#fff7d8;font-size:12px}
+.crew-banner strong{display:block;font-size:21px;line-height:1.2;margin:10px 0 4px}
+.crew-banner small{font-size:12px;font-weight:700;color:#ffda85}
+.crew-banner canvas{width:41px;height:41px;border-color:#234a42}
+.crew-habit{padding:11px 14px;background:#e6efda;font-size:13px;line-height:1.45;border-radius:0 0 14px 14px}
+.crew-view .crew-member em{margin-left:7px;color:#35614e;font-size:11px;font-style:normal}
+.crew-view .crew-member+button{border-top:0}
+.crew-view .recollection{font-size:13px}
+.crew-link{width:100%;text-align:left;padding:9px 10px;margin-top:9px;border-radius:12px;background:#f6edcf;gap:11px}
+.crew-link span{flex:1;font-size:14px}
+.crew-link small{display:block;font-size:12px;font-weight:550;color:#53685d}
 .climber{font-size:13px}
 .identity{display:flex;align-items:center;gap:13px;padding:15px 13px;color:var(--paper);background:#244b43;border-radius:15px 15px 0 0}
 .identity canvas{width:70px;height:70px;flex:none;border-radius:50%;background:#f6cd74;border:2px solid #ffefbf}
@@ -139,8 +174,8 @@ header{position:absolute;top:17px;left:20px;right:20px;display:flex;align-items:
 .totals b{display:block;font-size:19px;color:var(--ink);line-height:1.2}
 .climber h3{margin-top:17px}
 .climber h3 small{color:#346451;letter-spacing:.5px}
-.climber .project-link{padding:10px;border-radius:12px;background:#f7ebcd;border-bottom:0}
-.climber .project-link:hover{background:#f3dfb0}
+.inside .project-link{padding:10px;border-radius:12px;background:#f7ebcd;border-bottom:0}
+.inside .project-link:hover{background:#f3dfb0}
 .strength{font-weight:700}
 .skills{display:grid;grid-template-columns:1fr 1fr;gap:9px 16px;padding:12px 0 14px;font-weight:600;font-size:12px}
 .skills .meter{height:6px;margin:4px 0 0}

@@ -3,11 +3,13 @@ import { BALANCE } from './balance';
 import { pick, random } from './random';
 import { remember, setting } from './gymLife/memories';
 import { lifeOf } from './gymLife/personality';
+import { clockAt } from './clock';
+import { bond, key } from './gymLife/bonds';
+import { crewContact, crewFor } from './gymLife/crews';
+export { bond } from './gymLife/bonds';
 
 const tuning=BALANCE.social;
 export const social=(s:GameState):SocialState=>s.social??={bonds:{},nextTalk:0};
-const key=(a:number,b:number)=>Math.min(a,b)+'/'+Math.max(a,b);
-export const bond=(s:GameState,a:number,b:number)=>s.social?.bonds[key(a,b)];
 export const distance=(a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const revision=(r:Route)=>r.revision-Number(!!r.pending);
 
@@ -19,7 +21,7 @@ export function relationship(link?:Bond){
 
 // A conversation or an observed attempt counts once, regardless of how
 // many frames or lines it lasts. There is no passive proximity timer.
-export function meet(s:GameState,a:number,b:number){
+export function meet(s:GameState,a:number,b:number,observed=false){
   const ids:[number,number]=[Math.min(a,b),Math.max(a,b)];
   const visits:[number,number]=[s.profiles[ids[0]].visits,s.profiles[ids[1]].visits];
   const links=social(s).bonds;
@@ -28,7 +30,11 @@ export function meet(s:GameState,a:number,b:number){
   };
   const before=relationship(record);
   if(!record.meetings||visits.some((n,i)=>record.visits[i]!==n))record.visitsTogether++;
+  // In a v2 save, only the latest meeting is known to have happened.
+  record.daysTogether??=record.meetings?1:0;
+  if(!record.meetings||clockAt(record.lastMet).day!==clockAt(s.tick).day)record.daysTogether++;
   record.meetings++;
+  if(observed)record.climbs++;
   record.visits=visits;
   record.lastMet=s.tick;
   const stage=relationship(record);
@@ -37,6 +43,7 @@ export function meet(s:GameState,a:number,b:number){
     remember(s.profiles[a],{kind,friend:b,tick:s.tick});
     remember(s.profiles[b],{kind,friend:a,tick:s.tick});
   }
+  crewContact(s,a,b);
   return record;
 }
 
@@ -60,6 +67,7 @@ export function returningFriend(s:GameState,eligible:Profile[]){
 
 export function watchSpot(s:GameState,layout:GymLayout,c:Customer){
   if(c.sideline?.role==='watch')return;
+  const crew=crewFor(s,c.id);
   const candidates=[];
   for(const g of s.customers){
     if(!g.routeId||g===c)continue;
@@ -73,9 +81,11 @@ export function watchSpot(s:GameState,layout:GymLayout,c:Customer){
     if(!spot||r.pending||s.customers.some(v=>v!==c&&v.sideline?.route===r.id))continue;
     const travel=distance(c.position,spot.watch)/BALANCE.walkMetresPerTick;
     if(!approaching&&travel+tuning.watchLeadTicks>g.ticksLeft)continue;
-    candidates.push({g,r,spot,link});
+    const priority=Math.min(7,link.meetings)+(crew?.members.includes(g.id)?
+      BALANCE.crews.watchWeight+(crew.project?.route===r.id?BALANCE.crews.projectWeight:0):0);
+    candidates.push({g,r,spot,link,priority});
   }
-  const candidate=candidates.sort((a,b)=>b.link.meetings-a.link.meetings)[0];
+  const candidate=candidates.sort((a,b)=>b.priority-a.priority)[0];
   if(!candidate)return;
   const chance=relationship(candidate.link)==='familiar'?tuning.watchFamiliar:tuning.watchFriend;
   const t=lifeOf(s.profiles[c.id]).traits;
@@ -90,14 +100,8 @@ export function witness(s:GameState,c:Customer){
 export function rememberAttempt(s:GameState,c:Customer,r:Route){
   const friend=witness(s,c);
   if(!friend)return;
-  const link=meet(s,c.id,friend.id);
+  const link=meet(s,c.id,friend.id,true);
   const prev=link.memory;
-  const previousStage=relationship(link);
-  link.climbs++;
-  if(previousStage!=='partners'&&relationship(link)==='partners'){
-    remember(s.profiles[c.id],{kind:'partners',friend:friend.id,tick:s.tick});
-    remember(s.profiles[friend.id],{kind:'partners',friend:c.id,tick:s.tick});
-  }
   if(link.meetings>=tuning.friendMeetings){
     for(const guest of [c,friend])if(guest.visit?.goal==='social')guest.visit.goalMet=true;
   }
