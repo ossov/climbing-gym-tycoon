@@ -47,11 +47,40 @@ export interface GymLayout {
   depth: number;
   entrance: Vec2;
   zones: Zone[];
+  obstacles: Footprint[];
 }
+
+export interface Footprint { left: number; right: number; back: number; front: number }
 
 // ---------- Game state: written only by the simulation. Must stay plain JSON. ----------
 
-export type Activity = 'walking' | 'checkingIn' | 'climbing' | 'resting';
+export type Activity = 'walking' | 'checkingIn' | 'climbing' | 'resting' | 'landing' | 'celebrating';
+export type Archetype = 'Beginner' | 'Gym bro' | 'Comp kid' | 'Regular' | 'Veteran';
+
+export interface Profile {
+  id: number;
+  name: string;
+  kind: Archetype;
+  look: number;
+  skill: number;
+  visits: number;
+  sends: number;
+  satisfaction: number;
+  project: string | null;
+  lastVisit: number;
+}
+
+export interface Setting { grade: number; colour: string }
+export interface Route extends Setting {
+  id: string;
+  name: string;
+  zoneId: string;
+  lane: number;
+  revision: number;
+  attempts: number;
+  sends: number;
+  pending: Setting | null;
+}
 
 export interface Customer {
   id: number;
@@ -64,9 +93,33 @@ export interface Customer {
   /** Ticks left in the current activity. */
   ticksLeft: number;
   climbsLeft: number;
+  routeId: string | null;
+  duration: number;
+  direction: Vec2;
+  waypoints?: Vec2[];
+  paidPrice: number;
+  completes: boolean;
+  speech: string;
+  speechUntil: number;
 }
 
 export type Speed = 0 | 1 | 2 | 4;
+
+export interface DayBook {
+  day: number;
+  admissions: number;
+  income: number;
+  resets: number;
+  operations: number;
+  sends: number;
+}
+
+export interface GymEvent {
+  id: number;
+  tick: number;
+  text: string;
+  type: 'spend' | 'send' | 'income' | 'notice';
+}
 
 export interface GameState {
   tick: number;
@@ -77,6 +130,14 @@ export interface GameState {
   dayPassPrice: number;
   nextCustomerId: number;
   customers: Customer[];
+  profiles: Record<number, Profile>;
+  routes: Route[];
+  today: DayBook;
+  history: DayBook[];
+  events: GymEvent[];
+  eventId: number;
+  priceVersion: number;
+  clockVersion: number;
 }
 
 // ---------- Commands: the only way a player changes the game ----------
@@ -84,8 +145,9 @@ export interface GameState {
 export type PlayerId = 'p1' | 'p2';
 
 export type Command =
-  | { type: 'setSpeed'; playerId: PlayerId; speed: Speed }
-  | { type: 'setDayPassPrice'; playerId: PlayerId; price: number };
+  | { type: 'setSpeed'; playerId: PlayerId; speed: Speed; version?: number }
+  | { type: 'setDayPassPrice'; playerId: PlayerId; price: number; version?: number }
+  | { type: 'resetRoute'; playerId: PlayerId; routeId: string; version: number; grade: number; colour: string };
 
 // ---------- World view: implemented by src/world ----------
 
@@ -94,6 +156,12 @@ export interface WorldView {
   render(state: Readonly<GameState>, deltaSeconds: number): void;
   /** Called with a customer id on click, or null when empty space is clicked. */
   onSelectCustomer(listener: (id: number | null) => void): void;
+  onSelectRoute(listener: (id: string) => void): void;
+  focusCustomer(id: number | null): void;
+  focusRoute(id: string | null): void;
+  zoom(factor: number): void;
+  recenter(): void;
+  setDialogue(visible: boolean): void;
 }
 
 export type CreateWorld = (container: HTMLElement, layout: GymLayout) => WorldView;

@@ -1,33 +1,52 @@
 import type { Command, GameState, GymLayout } from '../shared/contract';
 import { BALANCE } from './balance';
+import { TICKS_PER_MINUTE } from './clock';
 import { updateCustomers } from './customers';
+import { newBook, record, updateBook } from './finance';
+import { finishResets, initialRoutes, resetRoute } from './routes';
 
 export function createGame(seed: number): GameState {
   return {
-    tick: 0,
-    rng: seed | 0,
-    speed: 1,
-    cash: BALANCE.startingCash,
-    dayPassPrice: BALANCE.dayPassPrice,
-    nextCustomerId: 1,
-    customers: [],
+    tick: 0, rng: seed | 0, speed: 1, cash: BALANCE.startingCash, dayPassPrice: BALANCE.dayPassPrice,
+    nextCustomerId: 1, customers: [], profiles: {}, routes: initialRoutes(),
+    today: newBook(1), history: [], events: [], eventId: 0, priceVersion: 0, clockVersion: 0,
   };
 }
 
-export function applyCommand(state: GameState, command: Command): void {
+// A real played-through morning so the gym is already bustling on first load.
+export function openingDay(layout: GymLayout, seed: number): GameState {
+  const state = createGame(seed);
+  for (let n = 0; n < BALANCE.openingMinutes * TICKS_PER_MINUTE; n++) tick(state, layout);
+  return state;
+}
+
+export function applyCommand(state: GameState, command: Command): string | null {
+  const actor = command.playerId === 'p1' ? 'P1' : 'P2';
   switch (command.type) {
     case 'setSpeed':
+      if (command.version !== undefined && state.clockVersion !== command.version) return 'Speed already changed.';
+      if (![0, 1, 2, 4].includes(command.speed)) return 'Invalid speed.';
       state.speed = command.speed;
-      break;
+      state.clockVersion++;
+      record(state, 'notice', actor + (command.speed ? ' set speed to ' + command.speed + '×' : ' paused the gym'));
+      return null;
     case 'setDayPassPrice':
-      if (!Number.isFinite(command.price)) return;
+      if (command.version !== undefined && state.priceVersion !== command.version) return 'Price already changed. Try again.';
+      if (!Number.isFinite(command.price)) return 'Invalid price.';
       state.dayPassPrice = Math.min(BALANCE.maxDayPassPrice, Math.max(0, Math.round(command.price)));
-      break;
+      state.priceVersion++;
+      record(state, 'notice', actor + ' set day passes to $' + state.dayPassPrice);
+      return null;
+    case 'resetRoute':
+      return resetRoute(state, command.routeId, command.version, command, actor);
+    default:
+      return 'Unknown command.';
   }
 }
 
-/** Advances the game by one fixed step. */
 export function tick(state: GameState, layout: GymLayout): void {
   state.tick++;
+  if (state.tick % TICKS_PER_MINUTE === 0) updateBook(state);
   updateCustomers(state, layout);
+  finishResets(state);
 }
