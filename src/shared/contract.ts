@@ -321,6 +321,8 @@ export type Command =
 
 // ---------- World view: implemented by src/world ----------
 
+export type GradeDisplay = 'hover' | 'always' | 'off';
+
 export interface WorldView {
   /** Called every frame. Must not modify the state. */
   render(state: Readonly<GameState>, deltaSeconds: number): void;
@@ -332,6 +334,8 @@ export interface WorldView {
   zoom(factor: number): void;
   recenter(): void;
   setDialogue(visible: boolean): void;
+  /** Local display preference only. Route menus always include the grade. */
+  setGradeDisplay(mode: GradeDisplay): void;
 }
 
 export type CreateWorld = (container: HTMLElement, layout: GymLayout) => WorldView;

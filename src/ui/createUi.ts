@@ -1,4 +1,4 @@
-import type { Command, GameState, GymLayout, Profile, RoomId, Speed, WorldView } from '../shared/contract';
+import type { Command, GameState, GradeDisplay, GymLayout, Profile, RoomId, Speed, WorldView } from '../shared/contract';
 import type { GameSession } from '../net/session';
 import { clockAt } from '../sim/clock';
 import { BALANCE } from '../sim/balance';
@@ -20,6 +20,7 @@ const titles: Record<Panel,string> = {
 };
 const tabIds=Object.keys(tabs) as Tab[];
 const speed: Speed[]=[0,1,2,4];
+const gradeModes: Record<GradeDisplay,string> = {hover:'Hover',always:'Always',off:'Off'};
 const iconButtons = [
   control('talk','talk','Hide conversations'),
   control('zoom-in','add','Zoom in'),
@@ -88,6 +89,12 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
     btn.setAttribute('aria-label',btn.title);
   }
   syncDialogue();
+  let gradeDisplay:GradeDisplay='hover';
+  try {
+    const saved=localStorage.getItem('highline.grades');
+    if(saved==='always'||saved==='off')gradeDisplay=saved;
+  }catch{/* Session-only preference. */}
+  world.setGradeDisplay(gradeDisplay);
 
   function show(next: Panel|null) {
     panel=next;
@@ -139,11 +146,16 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
         <h3>Opening hours</h3>
         <p>8 AM – 10 PM · Last entry at 9 PM. The gym keeps running through the night. Use 4× speed to reach the next day faster.</p>
         <button class="secondary" data-act="help">How to play</button>`;
-      case 'settings':return `<button data-act="speech" class="list-item">${icon('talk')}<span>Customer dialogue</span><b>${dialogue?'On':'Off'}</b></button>
+      case 'settings':return `<h3>Route grades</h3>
+        <div class="roster-tabs" role="group" aria-label="Route grades">
+          ${Object.entries(gradeModes).map(([value,name])=>
+            `<button data-act="grades/${value}" aria-pressed="${gradeDisplay===value}">${name}</button>`).join('')}
+        </div>
+        <button data-act="speech" class="list-item">${icon('talk')}<span>Customer dialogue</span><b>${dialogue?'On':'Off'}</b></button>
         <button data-act="home" class="list-item">${icon('center')}<span>Reset camera</span></button>
         <button data-act="game" class="list-item">${icon('save')}<span>My gym & saves</span>${icon('next',16)}</button>
         <button data-act="help" class="list-item">${icon('help')}<span>How to play</span>${icon('next',16)}</button>
-        ${cameraHelp}
+        ${cameraHelp}<p>Hover over a hold to see its grade. Tap a hold to open the route. Choose Always to see grades on the walls or Off to hide them.</p>
         <h3>Keyboard shortcuts</h3><p>Space to pause or resume. Use 1, 2 or 4 for speed. Press + or − to zoom, 0 to centre, and Esc to close a panel.</p>`;
       case 'help':return `<h3>Cover the daily costs</h3>
         <p>Set admission prices and keep climbers happy. Aim to earn ${money(dailyCost(s))} plus any route costs before 10 PM.</p>
@@ -254,6 +266,12 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
         if(fromCrew&&(panel==='profile'||panel==='route'))show('crew');
         else show(panel==='route'||panel==='holds'?'routes':panel==='room'?'build':panel==='profile'||panel==='crew'?'climbers':'settings');return;
       case 'close':show(null);return;
+      case 'grades':
+        if(arg!=='hover'&&arg!=='always'&&arg!=='off')return;
+        gradeDisplay=arg;
+        world.setGradeDisplay(gradeDisplay);
+        try{localStorage.setItem('highline.grades',gradeDisplay);}catch{/* Session only. */}
+        break;
       case 'talk':case 'speech':toggleDialogue();break;
       case 'zoom-in':world.zoom(1.22);return;
       case 'zoom-out':world.zoom(1/1.22);return;

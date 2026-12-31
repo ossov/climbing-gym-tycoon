@@ -1,5 +1,6 @@
 import { Vector2, Vector3, type Camera } from 'three';
-import type { Customer } from '../../shared/contract';
+import { gradeLabel } from '../../shared/palette';
+import type { Customer, Route } from '../../shared/contract';
 import type { Badge } from './grades';
 
 interface Rect { x:number; y:number; w:number; h:number; id?:string }
@@ -69,6 +70,20 @@ export function labels(container:HTMLElement,camera:Camera) {
     c.fillStyle=colour;
     c.beginPath();c.roundRect(r.x-r.w/2,r.y-r.h/2,r.w,r.h,radius);c.fill();
   }
+  // Reserve space for the tooltip without creating a second hit target.
+  // Only the actual hold under the pointer can keep this label visible.
+  function grade(route:Route,p:Vector2){
+    const text=gradeLabel(route.zoneId,route.grade);
+    c.font='bold 13px "Segoe UI",sans-serif';
+    const w=Math.ceil(c.measureText(text).width)+22;
+    const x=Math.max(w/2+4,Math.min(width-w/2-4,p.x));
+    const y=p.y<(width<720?141:119)?p.y+30:p.y-26;
+    const r={x,y,w,h:24};
+    occupied.push(r);
+    pill(r,'#193e39',6);
+    c.fillStyle=route.colour;c.fillRect(x-w/2+4,y-8,4,16);
+    c.fillStyle='#fffbe8';c.fillText(text,x+3,y+.5);
+  }
   function fits(r:Rect){
     return r.x>=r.w/2+2&&r.x<width-r.w/2-2&&r.y>r.h/2&&r.y<height-r.h/2&&!occupied.some(a=>overlaps(a,r));
   }
@@ -133,5 +148,5 @@ export function labels(container:HTMLElement,camera:Camera) {
       lines.forEach((line,i)=>c.fillText(line,r.x,r.y+(i-(lines.length-1)/2)*16));
     }
   }
-  return {resize,begin,fixture,customer,hit,hitsCustomer,screen};
+  return {resize,begin,grade,fixture,customer,hit,hitsCustomer,screen};
 }

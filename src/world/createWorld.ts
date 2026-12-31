@@ -3,7 +3,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { zonesOf } from '../shared/contract';
-import type { CreateWorld, RoomId, Vec2 } from '../shared/contract';
+import type { CreateWorld, GradeDisplay, RoomId, Vec2 } from '../shared/contract';
 import { illuminate } from './lighting';
 import { controls, GymCamera } from './orbit/camera';
 import { alpine } from './orbit/alpine';
@@ -92,6 +92,8 @@ export const createWorld:CreateWorld = (container, layout) => {
 
   let width=0,height=0;
   let selected:number|null=null,highlighted:string|null=null,dialogue=true;
+  let gradeDisplay:GradeDisplay='hover';
+  const pointer=new Vector2();
   let hoverCustomer:number|null=null,hoverRoute:string|null=null;
   let select:(id:number|null)=>void=()=>{};
   let choose:(id:string)=>void=()=>{};
@@ -144,7 +146,8 @@ export const createWorld:CreateWorld = (container, layout) => {
     if(!width||!height)return false;
     if(click)fixture=null;
     ray.setFromCamera(new Vector2(2*p.x/width-1,1-2*p.y/height),camera.eye);
-    hoverRoute=overlay.hit(p)??null;
+    pointer.copy(p);
+    hoverRoute=gradeDisplay==='always'?overlay.hit(p)??null:null;
     // If a visitor covers part of a badge, the exposed ink is still clickable.
     hoverCustomer=hoverRoute?guests.onSign(ray):overlay.hitsCustomer(p);
     if(hoverCustomer!==null){
@@ -181,7 +184,9 @@ export const createWorld:CreateWorld = (container, layout) => {
       if(hoverRoute)choose(hoverRoute);
       else {select(null);focusSection();}
     }
-    return !!hoverRoute;
+    const matched=!!hoverRoute;
+    if(click)clearHover();
+    return matched;
   }
   controls(canvas,camera,pick,clearHover);
 
@@ -204,8 +209,17 @@ export const createWorld:CreateWorld = (container, layout) => {
       landscape.update(towardEye,day);
       const time=animation(state.tick,state.speed,dt);
 
-      const lanes=banks.flatMap(b=>Array.from(b.lanes.values())).filter(l=>!hidden(l.label));
-      overlay.begin(grades.update(lanes,hoverRoute??highlighted,width,height,dt));
+      grades.mesh.visible=gradeDisplay==='always';
+      if(grades.mesh.visible){
+        const lanes=banks.flatMap(b=>Array.from(b.lanes.values())).filter(l=>!hidden(l.label));
+        overlay.begin(grades.update(lanes,hoverRoute??highlighted,width,height,dt));
+      }else{
+        overlay.begin([]);
+        if(gradeDisplay==='hover'&&hoverRoute){
+          const route=state.routes.find(r=>r.id===hoverRoute);
+          if(route)overlay.grade(route,pointer);
+        }
+      }
       // A racked barbell leaves the rack while someone lifts it.
       for(const {x,z,mesh} of loads){
         mesh.visible=!state.customers.some(g=>g.activity==='training'&&g.destination.x===x&&g.destination.z===z);
@@ -226,8 +240,9 @@ export const createWorld:CreateWorld = (container, layout) => {
     onSelectRoute(fn){choose=fn;},
     focusRoute(id){highlighted=id;if(id!==null)fixture=null;},
     focusCustomer(id){selected=id;if(id!==null)fixture=null;},
-    zoom(factor){camera.zoom(factor);},
+    zoom(factor){clearHover();camera.zoom(factor);},
     recenter(){home();clearHover();fixture=null;},
     setDialogue(value){dialogue=value;},
+    setGradeDisplay(value){gradeDisplay=value;clearHover();},
   };
 };
