@@ -34,6 +34,10 @@ export interface WallZone extends ZoneBase {
   height: number;
   /** Direction the climbing surface faces. */
   facing: '+x' | '+z';
+  /** Paired standing positions outside the bouldering landing area, by lane. */
+  sidelines?: {watch:Vec2; meet:Vec2}[];
+  /** Waiting positions off the mats. These do not reserve a climb. */
+  waitingSpots?: Vec2[][];
 }
 
 export interface FloorZone extends ZoneBase {
@@ -68,6 +72,9 @@ export interface Profile {
   satisfaction: number;
   project: string | null;
   lastVisit: number;
+  /** Minute of the day and optional weekday, with Monday numbered zero. */
+  routine?: {minute:number; weekday?:number; usualVisits:number};
+  lastSaid?: string;
 }
 
 export interface Setting { grade: number; colour: string }
@@ -101,6 +108,40 @@ export interface Customer {
   completes: boolean;
   speech: string;
   speechUntil: number;
+  sideline?: {partner:number; route:string; revision:number; role:'watch'|'meet'; filming?:boolean};
+  waiting?: {route:string; revision:number; joined:number; slot:number};
+  /** Per-visit effort, from 0 (fresh) to 1 (tired). */
+  fatigue?: number;
+  brushing?: boolean;
+  exception?: 'early'|'dayOff';
+  discussedRoutine?: boolean;
+}
+
+/** One shared record per pair, keyed by the smaller id first. */
+export interface Bond {
+  ids: [number,number];
+  meetings:number;
+  visitsTogether:number;
+  visits:[number,number];
+  climbs:number;
+  lastMet:number;
+  lastLine?:string;
+  memory?:{climber:number; route:string; revision:number; sent:boolean; visit:number; tick:number; repeated:boolean; filmed?:boolean};
+}
+
+export interface Exchange {
+  ids:number[];
+  start:number;
+  span:number;
+  lines:string[];
+  kind:'break'|'send'|'miss';
+}
+
+export interface SocialState {
+  bonds:Record<string,Bond>;
+  nextTalk:number;
+  recent?:string[];
+  chat?:Exchange;
 }
 
 export type Speed = 0 | 1 | 2 | 4;
@@ -123,6 +164,8 @@ export interface GymEvent {
 
 export interface GameState {
   tick: number;
+  /** Missing on pre-friendship saves. Initialized on the next simulation tick. */
+  social?:SocialState;
   rng: number;
   /** 0 is paused. */
   speed: Speed;
