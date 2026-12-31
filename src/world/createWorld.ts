@@ -9,10 +9,13 @@ import { alpine } from './orbit/alpine';
 import { stringLights } from './orbit/festival';
 import { crowd } from './orbit/climber';
 import { labels } from './orbit/labels';
+import { gradeSigns } from './orbit/grades';
+import { caption, conversation } from './orbit/social';
 import { gymFloor, valley, windows } from './orbit/setting';
 import { decor, pickFurniture } from './orbit/decor';
 import { wallFade } from './orbit/fade';
 import { wallBank } from './orbit/wall';
+import { motionClock } from './orbit/motionClock';
 
 export const createWorld:CreateWorld = (container, layout) => {
   const scene=new Scene();
@@ -36,7 +39,8 @@ export const createWorld:CreateWorld = (container, layout) => {
   const fades=[...banks.map(b=>b.fade),...panes.map(wallFade),
     wallFade({mesh:fairy.group,normal:new Vector3(0,0,1)})];
   const guests=crowd(banks);
-  scene.add(guests.mesh);
+  const grades=gradeSigns(camera.eye,banks.reduce((n,b)=>n+b.zone.spots.length,0));
+  scene.add(guests.mesh,grades.mesh);
 
   let width=0,height=0;
   let selected:number|null=null,highlighted:string|null=null,dialogue=true;
@@ -44,7 +48,7 @@ export const createWorld:CreateWorld = (container, layout) => {
   let select:(id:number|null)=>void=()=>{};
   let choose:(id:string)=>void=()=>{};
   let fixture:ReturnType<typeof pickFurniture>=null;
-  let lastTick=-1, time=0;
+  const animation=motionClock();
   const towardEye=new Vector3();
   const ray=new Raycaster();
 
@@ -67,8 +71,10 @@ export const createWorld:CreateWorld = (container, layout) => {
     if(click)fixture=null;
     ray.setFromCamera(new Vector2(2*p.x/width-1,1-2*p.y/height),camera.eye);
     hoverRoute=overlay.hit(p)??null;
-    if(!hoverRoute)hoverCustomer=overlay.hitsCustomer(p);
+    // If a visitor covers part of a badge, the exposed ink is still clickable.
+    hoverCustomer=hoverRoute?guests.onSign(ray):overlay.hitsCustomer(p);
     if(hoverCustomer!==null){
+      hoverRoute=null;
       if(click)select(hoverCustomer);
       return true;
     }
@@ -119,16 +125,17 @@ export const createWorld:CreateWorld = (container, layout) => {
       fairy.update(lamps,pixels);
       for(const fade of fades)fade.update(towardEye,dt);
       landscape.update(towardEye,day);
-      if(state.tick!==lastTick||!state.speed)time=lastTick=state.tick;
-      else time=Math.min(lastTick+.99,time+dt*10*state.speed);
+      const time=animation(state.tick,state.speed,dt);
 
-      overlay.begin();
+      const lanes=banks.flatMap(b=>Array.from(b.lanes.values()));
+      overlay.begin(grades.update(lanes,hoverRoute??highlighted,width,height,dt));
       if(fixture)overlay.fixture(fixture.name,fixture.point);
+      const chat=conversation(state);
+      const line=dialogue?caption(state,chat):undefined;
       guests.draw(state,time,dt,(g,feet,head)=>{
         overlay.customer(g,feet,head,g.id===(hoverCustomer??selected),
-          dialogue&&g.speechUntil>state.tick&&g.id!==selected);
-      });
-      overlay.routes(banks,hoverRoute??highlighted);
+          line?.id===g.id&&g.id!==selected?line.text:'');
+      },chat);
       renderValley(towardEye,width/height,state.tick);
       renderer.render(scene,camera.eye);
     },

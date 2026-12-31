@@ -53,6 +53,9 @@ export function wallFade(wall:WallSection){
       const opacity=glassOpacity+(1-glassOpacity)*t;
       interactive=target>.5&&opacity>.62;
       for(const [base,paint] of copies){
+        // In the gym, use actual depth for the moving webbing and clip.
+        // From outside, retain the same silhouette protection as the wall.
+        if(base.userData.movingLine)paint.stencilWrite=t<1;
         // The panes already transmit light on the far side. Bring them to
         // the same 25% as their frames, without multiplying the tint twice.
         paint.opacity=base.userData.pane

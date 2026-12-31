@@ -1,23 +1,47 @@
+import { DirectionalLight, HemisphereLight, OrthographicCamera, Scene, WebGLRenderer } from 'three';
 import type { Profile } from '../shared/contract';
-import { line, poly, type Ctx } from './art';
-import { drawHead } from './characters/face';
-import { appearance } from './characters/style';
+import type { Ctx } from './art';
+import { guestDesign } from './characters/cast';
+import { release } from './characters/form';
+import { figure } from './characters/model';
 
-// Menus supply a 2D canvas. Share the same seed, wardrobe and face as the
-// articulated model so a guest is recognizable between visits and views.
+// The roster uses ordinary 2D canvases. Render a visitor once, from the
+// same meshes and colours seen in the room, then reuse the small bitmap.
+function cameraBooth(){
+  const renderer=new WebGLRenderer({antialias:true,alpha:true});
+  renderer.setSize(144,144,false);
+  const camera=new OrthographicCamera(-.336,.336,.341,-.331,.01,20);
+  camera.position.set(0,1.78,4);camera.lookAt(0,1.61,0);
+  const scene=new Scene();
+  const key=new DirectionalLight(0xffedd5,2.58);
+  key.position.set(-2,4,4);
+  const rim=new DirectionalLight(0xffedcb,2.33);
+  rim.position.set(1.2,3,-3);
+  scene.add(key,rim,new HemisphereLight(0xfff6ed,0xffddca,1.98));
+  return (profile:Profile)=>{
+    const rig=figure(guestDesign(profile),true);
+    rig.root.scale.setScalar(1);
+    rig.root.rotation.y=.34;
+    rig.pose('Idle',.016);
+    scene.add(rig.root);renderer.render(scene,camera);
+    const image=document.createElement('canvas');
+    image.width=image.height=144;
+    image.getContext('2d')!.drawImage(renderer.domElement,0,0);
+    release(rig.root);
+    return image;
+  };
+}
+let capture:ReturnType<typeof cameraBooth>|undefined;
+const portraits=new Map<string,HTMLCanvasElement>();
 export function portrait(c:Ctx,p:Profile){
-  const look=appearance(p), shirt=look.shirt;
+  const key=p.kind+'-'+p.look;
+  let image=portraits.get(key);
+  if(!image){
+    capture??=cameraBooth();
+    image=capture(p);
+    if(portraits.size>=64)portraits.delete(portraits.keys().next().value!);
+    portraits.set(key,image);
+  }
   c.clearRect(0,0,c.canvas.width,c.canvas.height);
-  c.save();
-  c.translate(c.canvas.width*.5,c.canvas.height*.48);
-  c.scale(c.canvas.width/27,c.canvas.height/27);
-  const width=look.build*9;
-  line(c,look.skin.dark,5.6,[0,4],[0,10]);
-  poly(c,shirt.dark,[-width,10],[-3,6.4],[2,6.4],[width,9],[width+2,16],[-width-2,16]);
-  poly(c,shirt.base,[-width,10],[-3,6.4],[1,8],[4,7.2],[width,9],[width-1,16],[-width-2,16]);
-  if(look.top==='hoodie')line(c,shirt.light,2.4,[-7,8],[-3,6],[1,9],[5,7]);
-  if(look.top==='jersey')line(c,look.accent,2.5,[-9,15],[9,9]);
-  if(look.top==='tank')line(c,look.accent,1,[-4,7],[1,10],[5,7]);
-  drawHead(c,look);
-  c.restore();
+  c.drawImage(image,0,0,c.canvas.width,c.canvas.height);
 }

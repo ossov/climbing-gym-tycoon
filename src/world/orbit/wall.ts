@@ -12,11 +12,15 @@ const colours:Record<string,string[]>={
 
 export interface Lane {
   route:Route;
+  wall:WallZone;
+  grips:{x:number;width:number;positive:boolean}[];
   mesh:Group;
   holds:Vector3[];
   label:Vector3;
   anchor:Vector3;
   belay?:Mesh;
+  connector?:Mesh;
+  parked?:Vector3;
 }
 
 // Local +Z is always out of the climbing surface. The two perpendicular
@@ -153,28 +157,44 @@ export function wallBank(w:WallZone){
     const rand=seeded(w.id.charCodeAt(0)*957+route.lane*67+revision*128);
     const centre=sign*(route.lane-.5)*span/2;
     const count=Math.round((h-.64)/.371);
-    const holds:Vector3[]=[];
+    // One Cave set leaves a real blank section above two launch edges.
+    // A reset to an easier grade (or the other set) restores the ladder.
+    const jump=cave&&w.discipline==='boulder'&&route.lane===1&&route.grade>=6&&revision%2===0;
+    const holds:Vector3[]=[],grips:Lane['grips']=[];
     for(let i=0;i<count;i++){
-      const y=.53+i*(h-1.05)/(count-1);
-      const sway=.24*Math.sin(y*1.58+route.lane*2+revision);
+      const original=.53+i*(h-1.05)/(count-1);
+      const launch=jump&&(i===count-4||i===count-3);
+      const y=jump&&i<count-1?.53+i*(h-2.33)/(count-3):original;
+      const sway=.24*Math.sin(original*1.58+route.lane*2+revision);
       const x=centre+sway+(i%2?1:-1)*(.224+rand()*.191);
       const z=surface(y)+.086;
       const size=i===count-1?.56:.35+rand()*.16-route.grade*.015;
       const twist=rand()-.5;
       // Pinches, slopers, finish jugs and a central bolt in each hold.
-      const radius=i===count-1?size*1.12:size*.946;
+      const radius=i===count-1?size*1.12:launch?.39:size*.946;
       const kind=rand();
-      const shape=kind>.57?'globe':'rock';
+      if(jump&&i===count-2)continue;
+      const shape=kind>.57&&!launch?'globe':'rock';
+      // From the climber's perspective +X runs the other way along the wall.
+      // Store what was built, including the backed jugs, for movement planning.
+      grips.push({x:-x,width:radius,positive:launch||(kind>=.35&&kind<=.57)||i===4||i===5||i===count-1});
       batch.piece(shape,route.colour,x,y,z,radius,kind<.35?.198:.275,.345,.27,.2,twist);
       batch.piece('box',tint(route.colour,-86),x,y,z+.16,.063,.063,.032,angle,0,twist);
-      if(i===4||i===5||i===count-1){
+      if(launch||i===4||i===5||i===count-1){
         batch.piece('box',route.colour,x,y-.191,z-.043,.163,.052,.058,angle);
       }
       holds.push(mesh.localToWorld(new Vector3(x,y,z)));
     }
     const anchor=new Vector3(centre,h-.07,surface(h)+.36);
+    const auto=w.discipline==='autobelay';
+    if(auto){
+      // Stand the reel out past the volumes. The webbing has a clear
+      // path down to the clip even at the top of the route.
+      anchor.z+=.32;
+      batch.box('#34494d',centre,h-.22,surface(h)+.31,.152,.166,.62);
+    }
     if(w.discipline!=='boulder'){
-      batch.rod('#ffe9b9',anchor,new Vector3(centre,.3,surface(.3)+.4),.046);
+      if(w.discipline!=='autobelay')batch.rod('#ffe9b9',anchor,new Vector3(centre,.3,surface(.3)+.4),.046);
       batch.piece('post','#273c47',anchor.x,anchor.y,anchor.z,.34,.18,.34,Math.PI/2);
       batch.piece('post','#ed9957',anchor.x,anchor.y,anchor.z+.087,.16,.09,.16,Math.PI/2);
       if(w.discipline==='lead')for(let i=1;i<=6;i++){
@@ -189,14 +209,20 @@ export function wallBank(w:WallZone){
     group.userData={revision,grade:route.grade,colour:route.colour};
     mesh.add(group);
     const label=mesh.localToWorld(new Vector3(centre,.465,surface(.465)+.21));
-    let belay:Mesh|undefined;
+    let belay:Mesh|undefined,connector:Mesh|undefined;
     if(w.discipline!=='boulder'){
-      belay=new Mesh(lineGeometry,lineMaterial);
+      belay=new Mesh(auto?webbing:lineGeometry,auto?strap:lineMaterial);
       belay.scale.y=0;
       group.add(belay);
+      if(auto){
+        connector=new Mesh(clipGeometry,clipMaterial);
+        group.add(connector);
+      }
     }
     fade.bind(group);
-    lanes.set(route.id,{route,belay,mesh:group,holds,label,anchor:mesh.localToWorld(anchor)});
+    const parked=auto?mesh.localToWorld(new Vector3(centre,.44,surface(.44)+.51)):undefined;
+    if(auto)anchor.set(centre,h-.496,anchor.z+.017);
+    lanes.set(route.id,{route,wall:w,grips,belay,connector,mesh:group,holds,label,parked,anchor:mesh.localToWorld(anchor)});
     return true;
   }
   return {mesh,fade,normal,lanes,sync,zone:w,slope:slope/h,surface,span};
@@ -206,6 +232,11 @@ export type Bank=ReturnType<typeof wallBank>;
 
 const lineGeometry=new CylinderGeometry(.022,.022,1,7);
 const lineMaterial=new MeshLambertMaterial({color:'#ffc559'});
+const webbing=new CylinderGeometry(.032,.032,1,8);
+const strap=new MeshBasicMaterial({color:'#ffae31'});
+const clipGeometry=new CylinderGeometry(.05,.038,.122,7);
+const clipMaterial=new MeshBasicMaterial({color:'#352a26'});
+strap.userData.movingLine=clipMaterial.userData.movingLine=true;
 const up=new Vector3(0,1,0);
 
 // The moving rope belongs to the route, not to the opaque body batches.
@@ -213,8 +244,12 @@ export function attachLine(bank:Bank,lane:Lane,belt:Vector3){
   const rope=lane.belay;
   if(!rope)return;
   const a=bank.mesh.worldToLocal(lane.anchor.clone());
-  const b=bank.mesh.worldToLocal(belt);
+  const b=bank.mesh.worldToLocal(belt.clone());
   rope.position.lerpVectors(a,b,.5);
   rope.scale.y=a.distanceTo(b);
+  if(lane.connector){
+    lane.connector.position.copy(b).lerp(a,.061/Math.max(.122,rope.scale.y));
+  }
   rope.quaternion.setFromUnitVectors(up,b.sub(a).normalize());
+  lane.connector?.quaternion.copy(rope.quaternion);
 }
