@@ -1,6 +1,6 @@
 # Instructions for AI coding agents
 
-Climbing Gym Tycoon is a 2-player browser game with an isometric view of a 3D gym. Two people build it, each with their own AI. Read `docs/DESIGN.md` before designing anything and `ROADMAP.md` before picking work.
+Climbing Gym Tycoon is a 2-player co-op browser game with an isometric view of a 3D gym. Two people build it, each with their own AI. Read `docs/DESIGN.md` before designing anything and `ROADMAP.md` before picking work.
 
 ## Who owns what
 
@@ -32,8 +32,15 @@ Stay in your side's folders. If you need something from the other side, tell you
 
 ## Workflow
 
-1. Update `main`, then branch: `world/<task>` or `sim/<task>`.
-2. Open a draft PR early to claim the task. Keep it to one roadmap item where you can.
-3. Run `npm run check`, and look at the game with `npm run dev`.
-4. Tick the item in `ROADMAP.md` in the same PR.
-5. The other person looks at the PR before it is merged. Never push straight to `main`.
+Commit, push and update your pull request **without waiting to be asked**, so the other person can always get and test your latest work.
+
+1. Update `main`, then branch: `world/<task>` or `sim/<task>`. Never commit or push straight to `main`.
+2. After each working piece, run `npm run check` and look at the game with `npm run dev`. Then commit and push to your branch.
+3. Open a draft PR on the first push to claim the task. Keep it to one roadmap item where you can, and tick that item in `ROADMAP.md` in the same PR.
+4. Before ending a session, push unfinished work too. Keep the PR a draft and say in it what is missing or broken.
+5. When the work is done and the checks pass, mark the PR ready and say in it how to try the change.
+6. **Do not merge.** The other person tries it first, then a human merges.
+
+Before each commit, look at what is in it. Commit only your own task's files, and never passwords, keys or `.env` files. Never force-push or push to the other side's branch.
+
+To test the other side's work, run `gh pr checkout <number>`, `npm install` and `npm run dev`. Commit and push your own work first.

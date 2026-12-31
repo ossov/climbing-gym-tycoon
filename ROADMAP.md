@@ -65,7 +65,7 @@
 - [ ] Clickable customer profiles. **S** panel, **W** selection highlight; started
 
 ## Later: 2 players online
-- [ ] Decide how two players share the game (see `docs/DESIGN.md`)
+- [x] Decide how two players share the game: co-op, one gym
 - [ ] Online session: both players in one game. **S**
 - [ ] Show what the other player is doing. **W + S**
 - [ ] Hosting
