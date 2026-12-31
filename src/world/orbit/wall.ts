@@ -1,5 +1,4 @@
 import { wallFade } from './fade';
-import { imprint } from './decor';
 import { BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial, Group, MeshBasicMaterial, Vector3 } from 'three';
 import type { Route, WallZone } from '../../shared/contract';
 import { seeded, tint } from '../art';
@@ -76,9 +75,6 @@ export function wallBank(w:WallZone){
     }
   }
   b.box('#b77b4e',0,.23,surface(.23),span,.082,.21);
-  const signWidth=Math.min(span*.86,w.name.length*.221+.791);
-  b.box('#203d3d',0,h+.326,surface(h)+.241,signWidth,.549,.187);
-  b.box('#e7bd77',0,h+.602,surface(h)+.246,signWidth,.049,.201);
   // Cap the overhangs with timber like the original plywood banks.
   if(slope>0){
     b.box('#724333',0,h+.019,surface(h)*.5,span,.158,surface(h));
@@ -103,7 +99,6 @@ export function wallBank(w:WallZone){
   const backing=panels.build();
   backing.children.forEach(p=>p.renderOrder=3);
   mesh.add(backing);
-  imprint(mesh,w.name.toUpperCase(),0,h+.322,surface(h)+.341,signWidth*.889,'#fff6d5');
   // Painted facets follow the plane's actual slope and the original palette.
   const xyz:number[]=[],rgb:number[]=[];
   function patch(colour:string,...points:number[][]){
