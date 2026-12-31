@@ -21,12 +21,12 @@ Checked items have a playable first pass. Roped disciplines still need belaying,
 
 ## Look and feel
 - [x] 3D orbit camera with tilt, zoom, pan and isometric reset. **W**
-- [ ] Detailed 3D gym and full crowd after camera review. **W**
+- [x] Detailed 28 × 20 m 3D gym and full crowd. **W**
 - [x] Art style: palette, materials, lighting. **W**
 - [x] Holds and routes on the walls. **W**
 - [x] Distinct human figures, clothing and hairstyles. **W**
 - [x] Walking, climbing, falling and resting animations. **W**
-- [ ] Day and night lighting. **W**
+- [x] Day and night lighting. **W**
 
 ## Business management
 - [x] Starting capital. **S**

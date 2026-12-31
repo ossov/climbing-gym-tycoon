@@ -1,11 +1,14 @@
 import {
-  BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group,
+  BoxGeometry, BufferGeometry, type Material, Color, ConeGeometry, CylinderGeometry, Group,
   IcosahedronGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, Object3D, Vector3,
 } from 'three';
 
 // Batch the static pieces by shape. Each group can still be cut away as a unit.
 const shapes = {
   box:new BoxGeometry(),
+  wedge:new ConeGeometry(.5,1,3),
+  globe:new IcosahedronGeometry(.5,1),
+  bowl:new CylinderGeometry(.5,.35,1,9),
   pine:new ConeGeometry(.5,1,7),
   post:new CylinderGeometry(.5,.5,1,8),
   rock:new IcosahedronGeometry(.5,0),
@@ -40,7 +43,7 @@ export class Solids {
     this.temp.quaternion.setFromUnitVectors(up,to.clone().sub(from).normalize());
     this.add(shapes.post,colour);
   }
-  build(material=paint){
+  build(material:Material=paint){
     const group=new Group();
     for(const [geometry,pieces] of this.pieces) {
       const mesh=new InstancedMesh(geometry,material,pieces.length);

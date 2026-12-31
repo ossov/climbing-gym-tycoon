@@ -23,7 +23,18 @@ export function labels(container:HTMLElement,camera:Camera) {
     return new Vector2((1+point.x)*width/2,(1-point.y)*height/2);
   };
   const hit=(p:Vector2)=>occupied.find(r=>r.id&&inside(r,p))?.id;
-  let person:Rect|undefined;
+  const people:(Rect & {guest:number; depth:number})[]=[];
+  let talking=0;
+  const spoken=new Set<string>();
+  function hitsCustomer(p:Vector2){
+    let id:number|null=null, best=Infinity;
+    for(const r of people){
+      if(!inside(r,p))continue;
+      const d=Math.hypot((p.x-r.x)/r.w,(p.y-r.y)/r.h)+r.depth*.0003;
+      if(d<best){id=r.guest;best=d;}
+    }
+    return id;
+  }
   function resize(w:number,h:number,dpr:number){
     width=w; height=h;
     canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
@@ -33,7 +44,8 @@ export function labels(container:HTMLElement,camera:Camera) {
   function begin(){
     c.clearRect(0,0,width,height);
     occupied.length=0;
-    person=undefined;
+    people.length=talking=0;
+    spoken.clear();
   }
   function pill(r:Rect,colour:string,radius:number) {
     c.fillStyle=colour;
@@ -44,20 +56,30 @@ export function labels(container:HTMLElement,camera:Camera) {
   }
   function customer(g:Customer,feet:Vector3,head:Vector3,active:boolean,talk:boolean){
     const a=screen(head), b=screen(feet);
-    const diameter=screen(feet.clone().add(new Vector3(.78,0,0))).distanceTo(b);
-    const radius=Math.max(10,diameter/2);
-    person={x:a.x,y:(a.y+b.y)/2,w:2*radius,h:Math.max(22,b.y-a.y+5)};
-    occupied.push(person);
-    const y=Math.min(a.y-8,person.y-radius-8);
-    c.beginPath();c.moveTo(a.x-6,y-5);c.lineTo(a.x+6,y-5);c.lineTo(a.x,y+2);c.closePath();
-    c.strokeStyle='#193e39';c.lineWidth=3;c.stroke();
-    c.fillStyle=active?'#fff9ca':'#ffc653';c.fill();
-    if(talk){
-      c.font='bold 13px "Segoe UI",sans-serif';
-      const w=c.measureText(g.speech).width+23;
-      const r={x:Math.max(w/2+3,Math.min(width-w/2-3,a.x)),y:y-23,w,h:26};
+    const across=new Vector3().setFromMatrixColumn(camera.matrixWorld,0).multiplyScalar(.385);
+    const radius=Math.max(8,screen(feet.clone().add(across)).distanceTo(b));
+    const person={x:(a.x+b.x)/2,y:(a.y+b.y)/2,w:2*radius,h:Math.max(18,b.y-a.y+3,radius*2),
+      guest:g.id,depth:camera.position.distanceTo(head)};
+    people.push(person);
+    const y=Math.min(a.y-6,person.y-radius-5);
+    if(active){
+      occupied.push(person);
+      c.beginPath();c.moveTo(a.x-6,y-5);c.lineTo(a.x+6,y-5);c.lineTo(a.x,y+2);c.closePath();
+      c.strokeStyle='#193e39';c.lineWidth=3;c.stroke();
+      c.fillStyle='#ffc653';c.fill();
+      c.beginPath();c.ellipse(b.x,b.y,radius*1.5,radius*.63,0,0,2*Math.PI);
+      c.strokeStyle='#ffed90';c.lineWidth=2;c.stroke();
+    }
+    if(talk&&!spoken.has(g.speech)&&talking<(width<720?1:2)&&y>131){
+      c.font='bold 11px "Segoe UI",sans-serif';
+      const w=c.measureText(g.speech).width+18;
+      const r={x:Math.max(w/2+3,Math.min(width-w/2-3,a.x)),y:y-20,w,h:22};
       if(!fits(r)||Math.abs(r.x-a.x)>w/2)return;
       occupied.push(r);
+      talking++;
+      spoken.add(g.speech);
+      c.fillStyle='#fff9e9';
+      c.beginPath();c.moveTo(a.x-5,r.y+10);c.lineTo(a.x+5,r.y+10);c.lineTo(a.x,r.y+16);c.fill();
       pill({...r,y:r.y+2},'#24352c55',10);pill(r,'#fff9e9',10);
       c.fillStyle='#173b32';c.fillText(g.speech,r.x,r.y);
     }
@@ -68,7 +90,7 @@ export function labels(container:HTMLElement,camera:Camera) {
     const y=r.y;
     for(const dy of offsets){
       r.y=y+dy;
-      if(fits(r)){
+      if(fits(r)&&r.y>(width<720?112:88)){
         occupied.push(r);
         return true;
       }
@@ -82,8 +104,8 @@ export function labels(container:HTMLElement,camera:Camera) {
       for(const {route,label} of bank.lanes.values()){
         const p=screen(label);
         const text=gradeLabel(route.zoneId,route.grade);
-        c.font=compact?'bold 10px "Segoe UI",sans-serif':'bold 11px "Segoe UI",sans-serif';
-        const r={x:p.x,y:p.y,w:Math.ceil(c.measureText(text).width)+(compact?16:20),h:compact?16:18,id:route.id};
+        c.font=compact?'bold 9px "Segoe UI",sans-serif':'bold 10px "Segoe UI",sans-serif';
+        const r={x:p.x,y:p.y,w:Math.ceil(c.measureText(text).width)+(compact?8:9),h:compact?12:13,id:route.id};
         if(!place(r,[0,10,-10,21,-21,31,-31]))continue;
         if(Math.abs(r.y-p.y)>9){
           c.strokeStyle='#173e36bf';c.lineWidth=1.3;
@@ -91,23 +113,12 @@ export function labels(container:HTMLElement,camera:Camera) {
         }
         const selected=focus===r.id;
         if(selected)pill({...r,w:r.w+5,h:r.h+5},'#ffdf85',8);
-        pill(r,'#163b36',6);
+        pill(r,'#23383aeb',2);
         c.fillStyle=route.colour;
-        c.beginPath();c.arc(r.x-r.w/2+(compact?5:7),r.y,compact?3:3.8,0,2*Math.PI);c.fill();
-        c.fillStyle='#fffbe8';c.fillText(text,r.x+4,r.y+.4);
+        c.fillRect(r.x-r.w/2,r.y-r.h/2,3,r.h);
+        c.fillStyle='#fffbe8';c.fillText(text,r.x+1.4,r.y+.4);
       }
     }
-    for(const bank of banks){
-      if(!bank.mesh.visible)continue;
-      const p=screen(bank.title);
-      const name=bank.zone.name;
-      c.font=compact?'bold 10px "Segoe UI",sans-serif':'bold 12px "Segoe UI",sans-serif';
-      const r={x:p.x,y:p.y-6,w:c.measureText(name).width+(compact?12:21),h:compact?18:22};
-      if(!place(r,[0,-12,-24,-35]))continue;
-      pill({...r,y:r.y+2},'#18342d61',6);
-      pill(r,'#1d413a',6);
-      c.fillStyle='#fff2ce';c.fillText(name,r.x,r.y);
-    }
   }
-  return {resize,begin,customer,routes,hit,hitsCustomer:(p:Vector2)=>person&&inside(person,p),screen};
+  return {resize,begin,customer,routes,hit,hitsCustomer,screen};
 }

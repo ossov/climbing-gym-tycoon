@@ -1,5 +1,12 @@
+import { openingDay, tick } from '../src/sim/game';
+import { crowd } from '../src/world/orbit/climber';
+import { poseFor } from '../src/world/orbit/pose';
+import { makeLook } from '../src/world/characters/style';
+import { daylight } from '../src/world/lighting';
+import { fitVisitors } from '../src/world/restore';
+import type { Customer } from '../src/shared/contract';
 import { describe, expect, it } from 'vitest';
-import { Vector2, Vector3 } from 'three';
+import { InstancedMesh, Vector2, Vector3 } from 'three';
 import { Gesture, GymCamera } from '../src/world/orbit/camera';
 import { visibleFrom, wallBank } from '../src/world/orbit/wall';
 import { GYM_LAYOUT } from '../src/world/layout';
@@ -118,5 +125,111 @@ describe('3D camera checkpoint', () => {
     bank.sync({...route,revision:1,grade:4,colour:'#ffd03b'});
     expect(bank.lanes.get('test')!.holds).not.toEqual(original.holds);
     expect(original.mesh.parent).toBeNull();
+    expect(original.traces.parent).toBeNull();
+    expect(bank.lanes.get('test')!.traces.parent).toBe(bank.cutaway);
+  });
+});
+
+it('has room for 12 routes and 18 distinct resting positions clear of furniture',()=>{
+  const {width,depth,zones,entrance,obstacles}=GYM_LAYOUT;
+  expect([width,depth]).toEqual([28,20]);
+  const rest=zones.filter(z=>z.kind==='rest').flatMap(z=>z.spots);
+  expect(new Set(rest.map(p=>JSON.stringify(p))).size).toBe(18);
+  expect(zones.filter(z=>z.kind==='wall').flatMap(z=>z.spots)).toHaveLength(12);
+  for(const p of [entrance,...zones.flatMap(z=>z.spots)]){
+    expect(obstacles.some(o=>p.x>o.left&&p.x<o.right&&p.z>o.back&&p.z<o.front)).toBe(false);
+  }
+});
+
+it('remaps legacy destinations and forgets old detours exactly once',()=>{
+  const visitor:Customer={
+    id:7,name:'Jo',position:{x:9,z:4},destination:{x:8.1,z:4.3},zoneId:'desk',
+    activity:'walking',ticksLeft:0,climbsLeft:3,routeId:null,duration:0,direction:{x:-1,z:0},
+    waypoints:[{x:8.5,z:4.4}],paidPrice:20,completes:false,speech:'',speechUntil:0
+  };
+  const [moved]=fitVisitors([visitor],GYM_LAYOUT,[]);
+  expect(moved.waypoints).toBeUndefined();
+  expect(visitor.waypoints).toHaveLength(1);
+  expect(GYM_LAYOUT.zones.find(z=>z.id==='desk')!.spots).toContainEqual(moved.destination);
+  expect(fitVisitors([moved],GYM_LAYOUT,[])[0]).toBe(moved);
+  const leaving=[8,9,10].map(id=>({...visitor,id,zoneId:null,destination:{x:8.5,z:8.8}}));
+  const waiting={...visitor,zoneId:'rail',destination:{x:-5.3,z:-2.4}};
+  const [rerouted]=fitVisitors([waiting,...leaving],GYM_LAYOUT,[]);
+  expect(rerouted.destination).toEqual(waiting.destination);
+  expect(rerouted.waypoints).toBeUndefined();
+  // The same temporary wait in a current save should preserve its valid path.
+  expect(fitVisitors([waiting,moved],GYM_LAYOUT,[])[0]).toBe(waiting);
+  for(const guest of fitVisitors(leaving,GYM_LAYOUT,[])){
+    expect(guest.destination).toEqual(GYM_LAYOUT.entrance);
+    expect(guest.waypoints).toBeUndefined();
+  }
+});
+
+it('switches on the gym lights before dusk and repeats after midnight',()=>{
+  const noon=daylight(4*600),dusk=daylight(11*600),night=daylight(15*600);
+  expect(noon.lamps).toBe(0);
+  expect(dusk.lamps).toBeGreaterThan(.9);
+  expect(night.day).toBe(0);
+  expect(night.lamps).toBe(1);
+  expect(daylight(28*600)).toEqual(noon);
+});
+
+describe('Highline in 3D',()=>{
+  function fullGym(){
+    const state=openingDay(GYM_LAYOUT,73);
+    while(state.tick<2400&&state.customers.length<30)tick(state,GYM_LAYOUT);
+    expect(state.customers).toHaveLength(30);
+    const banks=GYM_LAYOUT.zones.filter(z=>z.kind==='wall').map(wallBank);
+    for(const route of state.routes)banks.find(b=>b.zone.id===route.zoneId)!.sync(route);
+    return {banks,state};
+  }
+
+  it('draws each live visitor once without mutating the save or retaining departed visitors',()=>{
+    const {banks,state}=fullGym();
+    const before=JSON.stringify(state);
+    const guests=crowd(banks);
+    for(const customers of [state.customers,[],state.customers]){
+      const ids:number[]=[];
+      guests.draw({...state,customers},state.tick,1/60,(g,feet,head)=>{
+        ids.push(g.id);
+        expect(head.y).toBeGreaterThan(feet.y);
+      });
+      expect(ids).toEqual(customers.map(c=>c.id));
+      guests.mesh.traverse(m=>{
+        if(!(m instanceof InstancedMesh))return;
+        expect(m.count).toBeLessThanOrEqual(m.instanceMatrix.count);
+        expect(m.instanceMatrix.array.subarray(0,m.count*16).every(Number.isFinite)).toBe(true);
+      });
+    }
+    expect(JSON.stringify(state)).toBe(before);
+  });
+
+  it('matches both hands to the last real hold on all twelve routes at different statures',()=>{
+    const {banks,state}=fullGym();
+    const up=new Vector3(0,1,0);
+    expect(banks.flatMap(b=>[...b.lanes])).toHaveLength(12);
+    for(const bank of banks)for(const [id,lane] of bank.lanes){
+      const g:Customer={...state.customers[0],activity:'climbing',routeId:id,zoneId:bank.zone.id,
+        duration:100,ticksLeft:0,completes:true};
+      for(const look of [makeLook('Comp kid',76),makeLook('Veteran',76)]){
+        const pose=poseFor(g,look,0,new Vector3(),bank);
+        for(const hand of pose.hands){
+          const contact=hand.clone().multiplyScalar(look.stature).applyAxisAngle(up,pose.yaw).add(pose.base);
+          expect(contact.distanceTo(lane.holds[lane.holds.length-1])).toBeLessThan(.16);
+        }
+      }
+    }
+  });
+
+  it('cuts away the banks facing away from the camera at the four sides and near plan view',()=>{
+    const walls=GYM_LAYOUT.zones.filter(z=>z.kind==='wall').map(wallBank);
+    const count=(eye:Vector3)=>walls.filter(w=>visibleFrom(w.normal,eye.clone().normalize())).length;
+    for(const y of [.14,1,29]){
+      expect(count(new Vector3(0,y,1))).toBe(3);
+      expect(count(new Vector3(1,y,0))).toBe(3);
+      expect(count(new Vector3(0,y,-1))).toBe(0);
+      expect(count(new Vector3(-1,y,0))).toBe(0);
+      expect(count(new Vector3(1,y,1))).toBe(6);
+    }
   });
 });

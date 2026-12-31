@@ -32,8 +32,12 @@ The simulation runs without graphics and always gives the same result from the s
 - `src/net/saves.ts` versions the JSON snapshot. Keep camera, selection and dialogue visibility local. A change to a persisted shape needs a migration or a new save format.
 - The default morning is a deterministic warm-up from opening time. Use `createGame(seed)` for tests that start before the first visitor.
 
-## Camera review
+## 3D view
 
-Drag with the left mouse button or one finger to orbit and tilt. Right-drag or slide two fingers to pan. Scroll or pinch to zoom around the pointer. Use **Fit gym to view** or **0** to recenter. The side of the building nearest the camera cuts away. Click a visible hold, a grade or the marked climber to inspect it.
+Drag with the left mouse button or one finger to orbit and tilt. Right-drag or slide two fingers to pan. Scroll or pinch to zoom around the pointer. Use **Fit gym to view** or **0** to recenter. The side of the building nearest the camera cuts away. Click a visible hold, a grade or any visiting climber to inspect it.
 
-This first checkpoint draws one visitor from the live simulation. The dashboard still counts everyone. Selecting a different current visitor in the directory changes the model on display. The detailed environment and crowd pass follows camera approval.
+The 28 × 20 m Highline gym uses metres on the XZ plane. Its six banks carry twelve routes. The default angle preserves the timber floor, painted panels, alpine scenery and colours of the earlier isometric design. Daylight and lamps follow the simulation clock. The mountain valley uses a separate perspective camera that tracks the room's orbit and tilt.
+
+The renderer draws every current visitor. The simulation decides when people arrive and leave. The 3D figures and menu portraits share the same seeded appearance. The figures share instanced geometry. Each climbing pose uses the actual holds on its assigned lane. A pending reset leaves the current holds in place until the lane is free. Grades, speech and selection marks project onto the screen after the camera moves.
+
+When loading a legacy 24 × 18 m save, `fitVisitors` in `src/world/restore.ts` reassigns obsolete destinations and discards old paths before the session starts. The save format, profiles, money, clock and routes stay the same.

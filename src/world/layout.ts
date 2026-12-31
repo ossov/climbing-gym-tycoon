@@ -1,5 +1,9 @@
 import type { GymLayout, WallZone } from '../shared/contract';
 
+export const HALL = { width: 28, depth: 20, door: 24.5 } as const;
+export const centreX = HALL.width / 2;
+export const centreZ = HALL.depth / 2;
+
 function wall(id: string, name: string, discipline: WallZone['discipline'], angle: WallZone['angle'],
   start: number, end: number, height: number): WallZone {
   const boulder = discipline === 'boulder';
@@ -15,37 +19,45 @@ function wall(id: string, name: string, discipline: WallZone['discipline'], angl
 
 // Author positions from the back corner, then centre once for the simulation.
 const floor: GymLayout = {
-  width: 24, depth: 18, entrance: { x: 20.5, z: 17.8 },
-  // Keep a little clearance around counters, benches, table and sofa.
+  width: HALL.width, depth: HALL.depth, entrance: { x: HALL.door, z: HALL.depth - .2 },
   obstacles: [
-    { left:17.1, right:23.95, back:10.92, front:13.06 },
-    { left:22.38, right:23.93, back:6.55, front:10.91 },
-    { left:8.92, right:14.58, back:13.48, front:15.56 },
-    { left:10.25, right:13.4, back:11.94, front:13.47 },
-    { left:4.91, right:5.87, back:11.18, front:15.47 },
-    { left:15.32, right:19.18, back:5.05, front:5.82 },
-    { left:1.18, right:6.65, back:16.46, front:17.98 },
+    { left:21.1, right:27.94, back:12.92, front:15.06 }, // reception
+    { left:26.38, right:27.94, back:8.55, front:12.92 },
+    { left:10.05, right:16, back:15.6, front:17.55 }, // sofa
+    { left:11.45, right:14.64, back:13.96, front:15.48 },
+    { left:8.06, right:9.87, back:13.2, front:16.85 },
+    { left:4.91, right:5.95, back:11.18, front:15.47 },
+    { left:15.32, right:19.18, back:5.05, front:6.12 },
+    { left:6.9, right:10.8, back:5.05, front:6.12 },
+    { left:23.1, right:27.81, back:5.05, front:6.12 },
+    { left:26.33, right:27.9, back:.1, front:1.22 },
+    { left:17.02, right:22.7, back:18.46, front:19.99 }, // rentals
+    { left:1.75, right:6.66, back:18.24, front:19.47 },
   ],
   zones: [
-    { id: 'desk', name: 'Front desk', kind: 'reception', x: 20, z: 11.9, width: 5, depth: 2,
-      spots: [18.6, 20.1, 21.6].map(x => ({ x, z: 13.3 })) },
-    { id: 'lounge', name: 'The lounge', kind: 'rest', x: 11.8, z: 12, width: 6, depth: 5,
-      spots: [{ x: 10, z: 11.5 }, { x: 11.7, z: 11.5 }, { x: 13.3, z: 11.5 }, { x: 14.7, z: 12.8 }, { x: 9.2, z: 13 }] },
-    { id: 'rail', name: 'Warm-up area', kind: 'rest', x: 6, z: 14, width: 3, depth: 6,
-      spots: [10.6, 12.5, 14.6].map(z => ({ x: 6.25, z })) },
-    { id: 'chalk', name: 'Chalk station', kind: 'rest', x: 18, z: 6.5, width: 7, depth: 2,
-      spots: [14, 16, 19.5, 21.5].map(x => ({ x, z: 6 })) },
+    { id: 'desk', name: 'Front desk', kind: 'reception', x:24, z:13.9, width:6, depth:2,
+      spots:[22.42,24.06,25.75].map(x=>({x,z:15.44})) },
+    { id: 'lounge', name: 'The lounge', kind: 'rest', x:12.56, z:14.9, width:9, depth:6,
+      spots:[{x:10.6,z:15.38},{x:15.41,z:15.38},{x:12.25,z:13.42},{x:14.1,z:13.42},{x:10.46,z:13.4}] },
+    { id: 'rail', name: 'Rope benches', kind: 'rest', x:6, z:13, width:2, depth:6,
+      spots:[11.85,13.26,14.75].map(z=>({x:6.28,z})) },
+    { id: 'chalk', name: 'Chalk station', kind: 'rest', x:17.5, z:6.5, width:8, depth:2,
+      spots:[14.25,15.95,17.65,19.44].map(x=>({x,z:6.53})) },
+    { id: 'gallery', name: 'Slab benches', kind: 'rest', x:8.9, z:6.2, width:4, depth:2,
+      spots:[7.52,8.92,10.3].map(x=>({x,z:6.46})) },
+    { id: 'warmup', name: 'Warm-up bay', kind: 'rest', x:25.45, z:2.96, width:4.94, depth:5.67,
+      spots:[23.78,25.07,26.36].map(x=>({x,z:3.02})) },
     wall('slab', 'Sunrise slab', 'boulder', 'slab', 2.8, 9.2, 5.3),
     wall('vert', 'Main face', 'boulder', 'vertical', 9.2, 15.6, 5.5),
     wall('cave', 'The cave', 'boulder', 'overhang', 15.6, 22, 5.65),
-    wall('lead', 'Ridgeline', 'lead', 'overhang', 2.5, 7.1, 7.5),
-    wall('rope', 'North face', 'topRope', 'vertical', 7.1, 11.7, 7.5),
-    wall('auto', 'The spire', 'autobelay', 'vertical', 11.7, 16.3, 7.5),
+    wall('lead', 'Ridgeline', 'lead', 'overhang', 2.5, 7.1, 9.4),
+    wall('rope', 'North face', 'topRope', 'vertical', 7.1, 11.7, 9.4),
+    wall('auto', 'The spire', 'autobelay', 'vertical', 11.7, 16.3, 9.4),
   ],
 };
 
 const centre = ({ x, z }: { x: number; z: number }) =>
-  ({ x: x - floor.width / 2, z: z - floor.depth / 2 });
+  ({ x: x - centreX, z: z - centreZ });
 export const GYM_LAYOUT: GymLayout = {
   ...floor, entrance: centre(floor.entrance),
   obstacles: floor.obstacles.map(o=>({

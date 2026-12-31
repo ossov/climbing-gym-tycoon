@@ -1,18 +1,19 @@
 import {
-  Color, DirectionalLight, Fog, HemisphereLight, Raycaster, Scene, Vector2, Vector3,
+  Raycaster, Scene, Vector2, Vector3,
   WebGLRenderer,
 } from 'three';
-import type { CreateWorld, Customer } from '../shared/contract';
+import type { CreateWorld } from '../shared/contract';
+import { illuminate } from './lighting';
 import { controls, GymCamera } from './orbit/camera';
-import { mannequin } from './orbit/climber';
+import { alpine } from './orbit/alpine';
+import { stringLights } from './orbit/festival';
+import { crowd } from './orbit/climber';
 import { labels } from './orbit/labels';
 import { gymFloor, valley, windows } from './orbit/setting';
 import { visibleFrom, wallBank } from './orbit/wall';
 
 export const createWorld:CreateWorld = (container, layout) => {
   const scene=new Scene();
-  scene.background=new Color('#c6e6e3');
-  scene.fog=new Fog('#d4eced',106,145);
   const renderer=new WebGLRenderer({antialias:true,alpha:false});
   const canvas=renderer.domElement;
   canvas.tabIndex=0;
@@ -20,26 +21,22 @@ export const createWorld:CreateWorld = (container, layout) => {
   container.append(canvas);
   const camera=new GymCamera(layout);
   const overlay=labels(container,camera.eye);
-  const sun=new DirectionalLight('#ffe4bd',2.04);
-  sun.position.set(10,19,8);
-  sun.castShadow=true;
-  sun.shadow.mapSize.set(1024,1024);
-  Object.assign(sun.shadow.camera,{left:-19,right:19,top:19,bottom:-19,near:.2,far:55});
-  sun.shadow.normalBias=.035;
-  sun.shadow.bias=-.0004;
-  renderer.shadowMap.enabled=true;
-  renderer.localClippingEnabled=true;
+  const updateLight=illuminate(scene,renderer);
   const landscape=valley(layout);
-  scene.add(new HemisphereLight('#fff9ef','#e1d4ce',1.81),sun,gymFloor(layout),landscape.group);
+  const renderValley=alpine(renderer);
+  scene.add(gymFloor(layout),landscape.group);
   const banks=layout.zones.filter(w=>w.kind==='wall').map(wallBank);
   const walls=[...banks,...windows(layout)];
   for(const wall of walls)scene.add(wall.mesh);
-  const actor=mannequin();
-  scene.add(actor.mesh);
+  for(const bank of banks)scene.add(bank.cutaway);
+  const fairy=stringLights(banks);
+  scene.add(fairy.group,fairy.desk);
+  const guests=crowd(banks);
+  scene.add(guests.mesh);
 
-  let width=0,height=0,person:Customer|undefined;
+  let width=0,height=0;
   let selected:number|null=null,highlighted:string|null=null,dialogue=true;
-  let hoverCustomer=false,hoverRoute:string|null=null;
+  let hoverCustomer:number|null=null,hoverRoute:string|null=null;
   let select:(id:number|null)=>void=()=>{};
   let choose:(id:string)=>void=()=>{};
   let lastTick=-1, time=0;
@@ -58,17 +55,17 @@ export const createWorld:CreateWorld = (container, layout) => {
   new ResizeObserver(resize).observe(container);
   resize();
 
-  function clearHover(){hoverCustomer=false;hoverRoute=null;}
+  function clearHover(){hoverCustomer=null;hoverRoute=null;}
   function pick(p:Vector2,click:boolean){
     clearHover();
     if(!width||!height)return false;
     ray.setFromCamera(new Vector2(2*p.x/width-1,1-2*p.y/height),camera.eye);
-    if(person&&(overlay.hitsCustomer(p)||ray.intersectObject(actor.mesh).length)){
-      hoverCustomer=true;
-      if(click)select(person.id);
+    hoverRoute=overlay.hit(p)??null;
+    if(!hoverRoute)hoverCustomer=overlay.hitsCustomer(p);
+    if(hoverCustomer!==null){
+      if(click)select(hoverCustomer);
       return true;
     }
-    hoverRoute=overlay.hit(p)??null;
     if(!hoverRoute){
       let best=Infinity;
       for(const bank of banks){
@@ -102,27 +99,30 @@ export const createWorld:CreateWorld = (container, layout) => {
       if(!width||!height)return;
       camera.update(dt);
       camera.eye.getWorldDirection(towardEye).negate();
-      landscape.update(towardEye);
-      for(const wall of walls)wall.mesh.visible=visibleFrom(wall.normal,towardEye);
-      for(const route of state.routes)banks.find(w=>w.zone.id===route.zoneId)?.sync(route);
+      let changed=false;
+      for(const wall of walls){
+        const visible=visibleFrom(wall.normal,towardEye);
+        if(wall.mesh.visible!==visible)changed=true;
+        wall.mesh.visible=visible;
+      }
+      for(const bank of banks)bank.cutaway.visible=!bank.mesh.visible;
+      for(const route of state.routes){
+        if(banks.find(w=>w.zone.id===route.zoneId)?.sync(route))changed=true;
+      }
+      const {day,lamps}=updateLight(state.tick,changed);
+      const pixels=height*camera.eye.zoom/(camera.eye.top-camera.eye.bottom);
+      fairy.update(lamps,pixels,banks.some(bank=>bank.zone.facing==='+z'&&bank.mesh.visible));
+      landscape.update(towardEye,day);
       if(state.tick!==lastTick||!state.speed)time=lastTick=state.tick;
       else time=Math.min(lastTick+.99,time+dt*10*state.speed);
 
-      // Camera checkpoint: keep following one real visitor until they leave
-      // or the player chooses another current visitor from the directory.
-      const previous=person?.id;
-      person=state.customers.find(g=>g.id===selected)??state.customers.find(g=>g.id===previous)
-        ??state.customers.find(g=>g.activity==='climbing')??state.customers[0];
-      actor.mesh.visible=!!person;
       overlay.begin();
-      if(person){
-        const zone=person.zoneId;
-        const bank=banks.find(b=>b.zone.id===zone);
-        actor.pose(person,state.profiles[person.id],time,bank);
-        overlay.customer(person,actor.feet,actor.head,hoverCustomer||person.id===selected,
-          dialogue&&person.speechUntil>state.tick&&person.id!==selected);
-      }
+      guests.draw(state,time,dt,(g,feet,head)=>{
+        overlay.customer(g,feet,head,g.id===(hoverCustomer??selected),
+          dialogue&&g.speechUntil>state.tick&&g.id!==selected);
+      });
       overlay.routes(banks,hoverRoute??highlighted);
+      renderValley(towardEye,width/height,state.tick);
       renderer.render(scene,camera.eye);
     },
     onSelectCustomer(fn){select=fn;},
