@@ -1,16 +1,19 @@
-import type { Command, GameState, GymLayout, Profile, Speed, WorldView } from '../shared/contract';
+import type { Command, GameState, GymLayout, Profile, RoomId, Speed, WorldView } from '../shared/contract';
 import type { GameSession } from '../net/session';
 import { clockAt } from '../sim/clock';
 import { BALANCE } from '../sim/balance';
 import { HOLD_COLOURS } from '../shared/palette';
 import { graphic, icon, logo, tabs, type Tab } from './icons';
-import { climbers, control, finances, logbook, money, mood, pricing, profile, routes, setting, timeOf } from './views';
+import { dailyCost, ROOM_RULES, topPrice } from '../sim/rooms';
+import { holdType, type HoldId } from '../shared/holds';
+import { climbers, control, expansion, finances, holdInventory, logbook, money, mood, pricing, profile, roomDetails, routes, setting,
+  timeOf } from './views';
 import './ui.css';
 
-type Panel = Tab | 'settings' | 'profile' | 'route' | 'game' | 'help';
-const cameraHelp='<h3>Look around</h3><p>Drag with the left mouse button or one finger to orbit and tilt. Right-drag or slide two fingers to pan. Scroll or pinch to zoom. Press 0 or use Fit gym to view to recenter.</p>';
+type Panel = Tab | 'settings' | 'profile' | 'route' | 'room' | 'holds' | 'game' | 'help';
+const cameraHelp='<h3>Look around</h3><p>Click a room or a spot to focus on it, then turn around it. Drag with the left mouse button or one finger to orbit and tilt. Right-drag or slide two fingers to pan. Scroll or pinch to zoom. Press 0 or use Fit gym to view to recenter.</p>';
 const titles: Record<Panel,string> = {
-  pricing:'Day pass', routes:'Route setting', climbers:'Climbers', finances:'Finances', log:'Logbook',
+  pricing:'Day pass', routes:'Route setting', climbers:'Climbers', build:'Expand the gym', room:'New room', holds:'Hold inventory', finances:'Finances', log:'Logbook',
   profile:'Climber profile', route:'Reset route', game:'My gym', settings:'Settings', help:'How to play',
 };
 const tabIds=Object.keys(tabs) as Tab[];
@@ -64,7 +67,7 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
   function find<T extends HTMLElement=HTMLElement>(q:string) {return root.querySelector<T>(q)!;}
   const drawer=find('aside'), content=find('.inside'), alert=find('.toast');
   const text=(q:string,v:string)=>{const n=find(q);if(n.textContent!==v)n.textContent=v;};
-  let panel:Panel|null=null,customer=0,routeId='',grade=0,colour='',price=0,version=0;
+  let panel:Panel|null=null,room:RoomId='kids',customer=0,routeId='',grade=0,colour='',holds:HoldId='jug',price=0,version=0;
   let dialogue=true, notification=0, lastTick=-1, lastEvent=-1, lastStatus='', lastBody='';
   let pending=false;
   function notify(message:string) {
@@ -88,12 +91,12 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
     drawer.hidden=panel===null;
     world.focusCustomer(panel==='profile'?customer:null);
     world.focusRoute(panel==='route'?routeId:null);
-    const selected=panel==='profile'?'climbers':panel==='route'?'routes':panel;
+    const selected=panel==='profile'?'climbers':panel==='route'||panel==='holds'?'routes':panel==='room'?'build':panel;
     for(const n of root.querySelectorAll<HTMLElement>('nav button'))n.setAttribute('aria-pressed',String(n.dataset.act===selected));
     if(!panel) return;
     if(panel==='pricing') {price=session.state.dayPassPrice;version=session.state.priceVersion;}
     text('h2',titles[panel]);
-    find('[data-act=back]').hidden=!['route','profile','help'].includes(panel);
+    find('[data-act=back]').hidden=!['route','profile','room','holds','help'].includes(panel);
     lastBody='';
     renderPanel(session.state);
     content.scrollTop=0;
@@ -105,7 +108,7 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
   function selectRoute(id:string) {
     const r=session.state.routes.find(a=>a.id===id);
     if(!r)return;
-    routeId=r.id;grade=r.grade;colour=r.colour;version=r.revision;
+    routeId=r.id;grade=r.grade;colour=r.colour;holds=r.holds;version=r.revision;
     show('route');
   }
   world.onSelectCustomer(selectCustomer);
@@ -119,7 +122,10 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
       case 'climbers':return climbers(s,layout);
       case 'profile':return profile(s,customer,layout);
       case 'routes':return routes(s,layout);
-      case 'route':return setting(s,s.routes.find(r=>r.id===routeId)!,grade,colour);
+      case 'route':return setting(s,s.routes.find(r=>r.id===routeId)!,grade,colour,holds);
+      case 'holds':return holdInventory(s);
+      case 'build':return expansion(s,layout);
+      case 'room':return roomDetails(s,layout,room);
       case 'game':return `<div class="banner gym">${logo}<strong>Highline</strong><small>Climbing Gym Tycoon</small></div>
         <h3>${session.mode==='solo'?'Solo gym':'Shared gym · '+session.seat.toUpperCase()}</h3>
         <p>${session.mode==='solo'?'Your game saves in this browser every five seconds and when you change something. Reopen it here to resume.':'You share the clock, cash and every route. The gym pauses and saves when everyone leaves.'}</p>
@@ -134,7 +140,9 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
         ${cameraHelp}
         <h3>Keyboard shortcuts</h3><p>Space to pause or resume. Use 1, 2 or 4 for speed. Press + or − to zoom, 0 to centre, and Esc to close a panel.</p>`;
       case 'help':return `<h3>Cover the daily costs</h3>
-        <p>Set admission prices and keep climbers happy. Aim to earn ${money(BALANCE.dailyCost)} plus any route costs before 10 PM.</p>
+        <p>Set admission prices and keep climbers happy. Aim to earn ${money(dailyCost(s))} plus any route costs before 10 PM.</p>
+        <h3>Expand the gym</h3><p>Open Expand to add rooms. Each one brings more climbers and lets you charge more, but costs more to run.</p>
+        <h3>Collect holds</h3><p>Open Routes, then Hold inventory, to buy new kinds of holds. Pick them when you reset a route. Climbers have favourites.</p>
         <h3>Watch the climbers</h3><p>Select a visitor to see their skill and current project. Climbers remember unfinished routes and may return for another try.</p>
         <h3>Set the walls</h3><p>Select a hold or open Routes. Change a grade and choose new holds. Keep some easy climbs for beginners and harder projects for regulars.</p>
         ${cameraHelp}<p>Near walls turn translucent. Click through them to select a climber or identify furniture. Use the speech button to show or hide dialogue.</p>`;
@@ -206,7 +214,7 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
     syncDialogue();notify(dialogue?'Conversations on':'Conversations off');
   }
   function setPrice(value:number) {
-    price=Math.max(0,Math.min(BALANCE.priceNobodyPays,value));
+    price=Math.max(0,Math.min(topPrice(session.state),value));
   }
 
   root.addEventListener('input',e=>{
@@ -230,7 +238,10 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
       case 'speed':setSpeed(Number(arg) as Speed);return;
       case 'person':selectCustomer(Number(arg));return;
       case 'route':selectRoute(arg);return;
-      case 'back':show(panel==='route'?'routes':panel==='profile'?'climbers':'settings');return;
+      case 'room':room=arg as RoomId;show('room');return;
+      case 'confirm-room':
+        await commit({type:'buildRoom',playerId:session.seat,room},ROOM_RULES[room].name+' is open!');return;
+      case 'back':show(panel==='route'||panel==='holds'?'routes':panel==='room'?'build':panel==='profile'?'climbers':'settings');return;
       case 'close':show(null);return;
       case 'talk':case 'speech':toggleDialogue();break;
       case 'zoom-in':world.zoom(1.22);return;
@@ -244,8 +255,11 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
       case 'easier':grade=Math.max(0,grade-1);break;
       case 'harder':grade=Math.min(8,grade+1);break;
       case 'colour':colour=HOLD_COLOURS[Number(arg)];break;
+      case 'pick-hold':holds=arg as HoldId;break;
+      case 'buy-holds':
+        await commit({type:'buyHolds',playerId:session.seat,holds:arg as HoldId},'Bought '+holdType(arg as HoldId).name.toLowerCase());show('holds');return;
       case 'confirm-route':
-        await commit({type:'resetRoute',routeId,playerId:session.seat,grade,colour,version},
+        await commit({type:'resetRoute',routeId,playerId:session.seat,grade,colour,holds,version},
           session.state.customers.some(c=>c.routeId===routeId)?'Reset queued · climber finishing':'Fresh route set');return;
       default:show(panel===action?null:action as Panel);return;
     }

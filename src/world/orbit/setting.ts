@@ -1,8 +1,8 @@
-import { CylinderGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, Vector3 } from 'three';
-import type { GymLayout } from '../../shared/contract';
+import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Vector3 } from 'three';
+import type { GymLayout, RoomPlan } from '../../shared/contract';
 import { seeded, smooth } from '../art';
 import type { WallSection } from './fade';
-import { Solids } from './solids';
+import { releaseBatches, Solids } from './solids';
 
 const v=(x:number,y:number,z:number)=>new Vector3(x,y,z);
 
@@ -13,6 +13,12 @@ function fir(b:Solids,x:number,y:number,z:number,h:number,index:number){
     const w=h*(.494-k*.066);
     b.piece('pine',k===4?'#628e63':colour,x,y+h*(.387+k*.124),z,w,h*(.382-k*.017),w,0,index*.5+k*.29);
   }
+}
+
+// Within a margin of a room's bounding box.
+function near({outline}:RoomPlan,x:number,z:number,margin:number){
+  const xs=outline.map(p=>p.x),zs=outline.map(p=>p.z);
+  return x>Math.min(...xs)-margin&&x<Math.max(...xs)+margin&&z>Math.min(...zs)-margin&&z<Math.max(...zs)+margin;
 }
 
 // Build a rocky terrace rather than a backdrop. The approach path begins at
@@ -78,23 +84,42 @@ export function valley(layout:GymLayout) {
   });
   // Populate the hillside visible at minimum zoom. Short trees on the lip
   // keep sight lines clear even when the player lowers the camera.
-  const forest=new Solids(),slope=54/(92-23.8);
+  const slope=54/(92-23.8);
   const pineColours=['#295852','#486c5a','#345b4a','#557852','#376657'];
-  for(let i=0;i<620;i++){
+  const firs=Array.from({length:620},(_,i)=>{
     const a=2.4*i,r=26.9+rand()*29;
     const x=Math.sin(a)*r,z=Math.cos(a)*r;
     const y=level-(r-23.8)*slope-.16;
     const h=Math.min(5.6+rand()*6.78,level-y+2.37);
-    const colour=pineColours[i%pineColours.length];
+    return {a,x,y,z,h,colour:pineColours[i%pineColours.length]};
+  });
+  function plant(rooms:RoomPlan[]){
+    const forest=new Solids();
+    for(const {a,x,y,z,h,colour} of firs){
+    if(rooms.some(r=>near(r,x,z,1.5)))continue;
     forest.piece('post','#624533',x,y+h*.18,z,h*.072,h*.39,h*.072);
     for(let j=0;j<3;j++){
       const w=h*(.53-.121*j);
       forest.piece('pine',colour,x,y+h*(.42+.18*j),z,w,h*(.55-.055*j),w,0,a+.1*j);
     }
+    }
+    return forest.build(grass);
   }
-  group.add(forest.build(grass));
-  group.traverse(m=>{m.castShadow=false;m.receiveShadow=false;});
-  return {group,update(eye:Vector3,day:number){
+  let forest=plant([]);
+  group.add(forest);
+  const flat=(root:Group)=>root.traverse(m=>{m.castShadow=false;m.receiveShadow=false;});
+  flat(group);
+  let cleared:RoomPlan[]=[];
+  return {group,
+  /** Fell the trees standing where rooms have been built. */
+  clear(rooms:RoomPlan[]){
+    cleared=rooms;
+    releaseBatches(forest);
+    forest=plant(rooms);
+    flat(forest);
+    group.add(forest);
+  },
+  update(eye:Vector3,day:number){
     const span=Math.hypot(eye.x,eye.z);
     grass.color.set('#ffffff').multiplyScalar(.61+.39*day);
     grass.emissive.setRGB(.008+.047*day,.018+.058*day,.03+.069*day);
@@ -105,13 +130,13 @@ export function valley(layout:GymLayout) {
       const side=smooth((Math.abs(along)-.532)/.224)*(1-smooth((eye.y-.76)/.147));
       // Keep the far slope wooded even when looking through the entrance.
       const scale=1-side*(along<0?.439:1);
-      g.mesh.visible=scale>.15;
+      g.mesh.visible=scale>.15&&!cleared.some(r=>near(r,g.mesh.position.x,g.mesh.position.z,3.5));
       g.mesh.scale.setScalar(Math.max(.01,scale));
     }
   }};
 }
 
-export function gymFloor(layout:GymLayout) {
+export function gymFloor(layout:GymLayout,rooms:RoomPlan[]=[]) {
   const b=new Solids(),rand=seeded(84);
   const w=layout.width,d=layout.depth,x=-w/2,z=-d/2;
   b.box('#513326',0,-.41,0,w+.55,.57,d+.55);
@@ -150,16 +175,21 @@ export function gymFloor(layout:GymLayout) {
     b.box('#774328',side*(w/2+.08),.14,0,.18,.32,d+.36);
     b.box('#774328',0,.14,side*(d/2+.08),w,.32,.18);
   }
-  for(const [from,to] of [[-7.03,2.61],[12.35,13.94]]){
+  // The café opens through the long railing.
+  const rails=[[12.35,13.94],...(rooms.some(r=>r.id==='cafe')?[]:[[-7.03,2.61]])];
+  for(const [from,to] of rails){
     b.box('#e9ad67',(from+to)/2,.789,d/2,to-from,.115,.204);
     for(let u=from;u<to;u+=.506)b.box('#a66e47',u,.497,d/2,.106,.653,.122);
   }
   return b.build();
 }
 
-export function windows(layout:GymLayout):WallSection[] {
+export function windows(layout:GymLayout,rooms:RoomPlan[]=[]):WallSection[] {
+  // Middle of each built room's doorway into the hall, by the side it is on.
+  const doors=(axis:'x'|'z',edge:number)=>rooms.filter(r=>!r.via&&Math.abs(r.door.from[axis]-edge)<.01&&
+    Math.abs(r.door.to[axis]-edge)<.01).map(({door:{from,to}})=>axis==='x'?(from.z+to.z)/2:(from.x+to.x)/2);
   const w=layout.width,d=layout.depth;
-  function side(length:number,x:number,z:number,rotation:number,door?:number,behind=false,tall=6.27){
+  function side(length:number,x:number,z:number,rotation:number,openings:number[]=[],behind=false,tall=6.27){
     const b=new Solids(),bulbs=new Solids(),glass=new Solids();
     const bays=Math.max(1,Math.round(length/2.6));
     const height=behind?tall:4.08;
@@ -168,7 +198,7 @@ export function windows(layout:GymLayout):WallSection[] {
       b.box('#784328',u,height/2,0,.132,height,.137);
       if(i===bays)break;
       const centre=u+length/bays/2;
-      const opening=door!==undefined&&Math.abs(centre-door)<1.56;
+      const opening=openings.some(door=>Math.abs(centre-door)<1.56);
       const span=length/bays;
       if(!opening){
         b.box('#b5754b',centre,.423,0,span,.84,.17);
@@ -201,10 +231,10 @@ export function windows(layout:GymLayout):WallSection[] {
     return {mesh,normal:v(0,0,-1).applyQuaternion(mesh.quaternion)};
   }
   return [
-    side(w,0,d/2,0,layout.entrance.x),side(d,w/2,0,Math.PI/2),
-    side(2.8,-w/2+1.4,-d/2,Math.PI,undefined,true,9.42),
-    side(w-22,11,-d/2,Math.PI,undefined,true),
-    side(2.5,-w/2,-d/2+1.25,-Math.PI/2,undefined,true,9.42),
-    side(d-16.3,-w/2,8.15,-Math.PI/2,undefined,true,7.1),
+    side(w,0,d/2,0,[layout.entrance.x,...doors('z',d/2)]),side(d,w/2,0,Math.PI/2,doors('x',w/2).map(z=>-z)),
+    side(2.8,-w/2+1.4,-d/2,Math.PI,[],true,9.42),
+    side(w-22,11,-d/2,Math.PI,doors('z',-d/2).map(x=>11-x),true),
+    side(2.5,-w/2,-d/2+1.25,-Math.PI/2,[],true,9.42),
+    side(d-16.3,-w/2,8.15,-Math.PI/2,doors('x',-w/2).map(z=>z-8.15),true,7.1),
   ];
 }

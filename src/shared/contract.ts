@@ -34,10 +34,23 @@ export interface WallZone extends ZoneBase {
   height: number;
   /** Direction the climbing surface faces. */
   facing: '+x' | '+z';
+  /**
+   * For walls at any other angle: radians around y, where 0 faces +z and a quarter turn faces +x.
+   * When set, it replaces `facing`, x and z are the middle of the wall's foot, and width is its length.
+   */
+  turn?: number;
+  /** Competition walls are smooth and pale, with large volumes. */
+  style?: 'comp';
 }
 
+export type Equipment = 'pullUpBar' | 'hangboard' | 'squatRack' | 'dumbbells' | 'bench';
+
 export interface FloorZone extends ZoneBase {
-  kind: 'reception' | 'rest';
+  kind: 'reception' | 'rest' | 'training';
+  /** What visitors use at every spot of a training zone. */
+  equipment?: Equipment;
+  /** Which way they face while training, as for `WallZone.turn`. */
+  turn?: number;
 }
 
 export type Zone = WallZone | FloorZone;
@@ -46,15 +59,44 @@ export interface GymLayout {
   width: number;
   depth: number;
   entrance: Vec2;
+  /** Zones and furniture of the main hall, which every game starts with. */
   zones: Zone[];
   obstacles: Footprint[];
+  /** Every expansion room, built or not. `GameState.rooms` says which are open. */
+  rooms: RoomPlan[];
+}
+
+export type RoomId = 'kids' | 'cafe' | 'garden' | 'training' | 'tower' | 'comp';
+
+export interface Edge { from: Vec2; to: Vec2 }
+
+export interface RoomPlan {
+  id: RoomId;
+  name: string;
+  /** Floor corners in order. Must be convex, because visitors walk straight lines inside a room. */
+  outline: Vec2[];
+  /** The only way in, on the edge shared with `via`. */
+  door: Edge;
+  /** The room this one is entered from; null is the main hall. */
+  via: RoomId | null;
+  /** Free-standing boulders with walls all the way round. */
+  islands?: { outline: Vec2[]; height: number }[];
+  /** Outer edges without a climbing wall. */
+  glass: Edge[];
+  zones: Zone[];
+  obstacles: Footprint[];
+}
+
+/** Zones in the main hall and the given rooms. Leave out `rooms` for every zone in the plan. */
+export function zonesOf(layout: GymLayout, rooms?: readonly RoomId[]): Zone[] {
+  return [...layout.zones, ...layout.rooms.filter((r) => !rooms || rooms.includes(r.id)).flatMap((r) => r.zones)];
 }
 
 export interface Footprint { left: number; right: number; back: number; front: number }
 
 // ---------- Game state: written only by the simulation. Must stay plain JSON. ----------
 
-export type Activity = 'walking' | 'checkingIn' | 'climbing' | 'resting' | 'landing' | 'celebrating';
+export type Activity = 'walking' | 'checkingIn' | 'climbing' | 'resting' | 'training' | 'landing' | 'celebrating';
 export type Archetype = 'Beginner' | 'Gym bro' | 'Comp kid' | 'Regular' | 'Veteran';
 
 export interface Profile {
@@ -70,7 +112,12 @@ export interface Profile {
   lastVisit: number;
 }
 
-export interface Setting { grade: number; colour: string }
+export interface Setting {
+  grade: number;
+  colour: string;
+  /** An id from HOLDS in `holds.ts`. */
+  holds: import('./holds').HoldId;
+}
 export interface Route extends Setting {
   id: string;
   name: string;
@@ -111,6 +158,10 @@ export interface DayBook {
   income: number;
   resets: number;
   operations: number;
+  /** Café takings. */
+  sales: number;
+  /** One-off spending on new rooms. */
+  building: number;
   sends: number;
 }
 
@@ -132,6 +183,10 @@ export interface GameState {
   customers: Customer[];
   profiles: Record<number, Profile>;
   routes: Route[];
+  /** Open expansion rooms, in the order they were built. */
+  rooms: RoomId[];
+  /** Sets of each hold the gym owns, including those on the walls. */
+  holds: Record<import('./holds').HoldId, number>;
   today: DayBook;
   history: DayBook[];
   events: GymEvent[];
@@ -147,7 +202,11 @@ export type PlayerId = 'p1' | 'p2';
 export type Command =
   | { type: 'setSpeed'; playerId: PlayerId; speed: Speed; version?: number }
   | { type: 'setDayPassPrice'; playerId: PlayerId; price: number; version?: number }
-  | { type: 'resetRoute'; playerId: PlayerId; routeId: string; version: number; grade: number; colour: string };
+  | { type: 'resetRoute'; playerId: PlayerId; routeId: string; version: number; grade: number; colour: string;
+      /** Leave out to reuse the holds already there. */
+      holds?: import('./holds').HoldId }
+  | { type: 'buyHolds'; playerId: PlayerId; holds: import('./holds').HoldId }
+  | { type: 'buildRoom'; playerId: PlayerId; room: RoomId };
 
 // ---------- World view: implemented by src/world ----------
 

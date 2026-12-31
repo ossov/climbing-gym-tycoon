@@ -5,7 +5,7 @@ import type { Customer, GameState } from '../../shared/contract';
 import { appearance, makeLook } from '../characters/style';
 import { Actors } from './actors';
 import { hostPose, matHeight, poseFor } from './pose';
-import { attachLine, type Bank } from './wall';
+import { attachLine, parkLine, type Bank } from './wall';
 
 const host=makeLook('Regular',42064);
 const floorShadow=new CircleGeometry(.5,14).rotateX(-Math.PI/2);
@@ -14,7 +14,6 @@ type Mark=(g:Customer,feet:Vector3,head:Vector3)=>void;
 
 export function crowd(banks:Bank[]){
   const mesh=new Group();
-  const byId=new Map(banks.map(bank=>[bank.zone.id,bank]));
   const positions=new Map<number,Vector3>();
   let capacity=32;
   let bodies=new Actors(capacity),shadows=new InstancedMesh(floorShadow,shade,capacity);
@@ -27,6 +26,8 @@ export function crowd(banks:Bank[]){
 
   function draw(state:Readonly<GameState>,time:number,dt:number,mark:Mark){
     const {customers}=state;
+    // Banks are added as rooms open.
+    const byId=new Map(banks.map(bank=>[bank.zone.id,bank]));
     if(customers.length+1>capacity){
       mesh.traverse(o=>{if(o instanceof InstancedMesh)o.dispose()});
       mesh.clear();
@@ -36,7 +37,7 @@ export function crowd(banks:Bank[]){
       attach();
     }
     for(const bank of banks)for(const lane of bank.lanes.values()){
-      if(lane.belay)lane.belay.scale.y=0;
+      parkLine(bank,lane);
     }
     bodies.begin();
     shadows.count=0;
@@ -53,7 +54,7 @@ export function crowd(banks:Bank[]){
       const pose=poseFor(g,l,time,pos,bank);
       const {crown,belt}=bodies.draw(l,pose,time);
       const lane=bank?.lanes.get(g.routeId??'');
-      if(bank&&lane&&pose.rope)attachLine(bank,lane,belt);
+      if(bank&&lane&&pose.rope)attachLine(bank,lane,belt,g.activity==='climbing');
       const base=pose.base;
       const size=.79+.15*pose.impact;
       const ground=matHeight(base.x,base.z);

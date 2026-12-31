@@ -117,10 +117,11 @@ export function labels(container:HTMLElement,camera:Camera) {
       c.fillStyle='#173b32';c.fillText(g.speech,r.x,r.y);
     }
   }
-  function routes(banks:Bank[],focus:string|null){
+  function routes(banks:Bank[],focus:string|null,hidden:(p:Vector3)=>boolean){
     const compact=width<720;
     for(const bank of banks){
       for(const {route,label} of bank.lanes.values()){
+        if(hidden(label))continue;
         const p=screen(label);
         const text=gradeLabel(route.zoneId,route.grade);
         c.font=compact?'bold 9px "Segoe UI",sans-serif':'bold 10px "Segoe UI",sans-serif';

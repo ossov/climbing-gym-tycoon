@@ -1,4 +1,4 @@
-import { Color, Group, Material, Mesh, NotEqualStencilFunc, Points, Vector3 } from 'three';
+import { AlwaysStencilFunc, Color, Group, Material, Mesh, NotEqualStencilFunc, Points, Vector3 } from 'three';
 import { smooth } from '../art';
 
 export interface WallSection { mesh:Group; normal:Vector3 }
@@ -29,7 +29,7 @@ export function wallFade(wall:WallSection){
         paint=base.clone();
         paint.transparent=true;
         // The figures write 1 where their solid pixels passed the depth test.
-        // Never tint those pixels, even while a wall is still fading.
+        // Never tint those pixels while a wall is see-through. See update().
         paint.stencilWrite=true;
         paint.stencilWriteMask=0;
         paint.stencilRef=1;
@@ -58,6 +58,8 @@ export function wallFade(wall:WallSection){
         paint.opacity=base.userData.pane
           ? glassOpacity+(base.opacity-glassOpacity)*t
           : base.opacity*opacity;
+        // A solid wall hides whoever is behind it, such as in the next room.
+        paint.stencilFunc=t===1&&!base.userData.pane?AlwaysStencilFunc:NotEqualStencilFunc;
         if('color' in paint && paint.color instanceof Color && 'color' in base && base.color instanceof Color)
           paint.color.copy(base.color);
       }

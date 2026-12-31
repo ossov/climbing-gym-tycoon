@@ -1,8 +1,9 @@
 import { Vector3 } from 'three';
-import type { Customer } from '../../shared/contract';
+import { zonesOf, type Customer, type Equipment } from '../../shared/contract';
 import { clamp, mix, smooth } from '../art';
 import type { Look } from '../characters/style';
-import { centreX, centreZ } from '../layout';
+import { centreX, centreZ, GYM_LAYOUT } from '../layout';
+import { BAR_HEIGHT, BOARD_HEIGHT } from './training';
 import type { Bank, Lane } from './wall';
 
 const v=(x=0,y=0,z=0)=>new Vector3(x,y,z);
@@ -10,7 +11,7 @@ const pair=()=>[v(),v()] as const;
 const up=v(0,1,0);
 export function matHeight(x:number,z:number){
   const u=x+centreX,w=z+centreZ;
-  return (u<4.68&&w<16.8)||(w<4.9&&u<23)?.207:0;
+  return u>=0&&w>=0&&((u<4.68&&w<16.8)||(w<4.9&&u<23))?.207:0;
 }
 
 // Body coordinates face +Z. The origin is on the floor between the shoes.
@@ -18,7 +19,7 @@ export function matHeight(x:number,z:number){
 function skeleton(base:Vector3,yaw:number){
   return {base,yaw,hip:v(0,.92),chest:v(0,1.46),feet:pair(),hands:pair(),
     roll:0,tilt:0,turn:0,shift:0,climbing:0,rope:null as Vector3|null,
-    chalk:0,celebrate:0,impact:0,heel:-1};
+    chalk:0,celebrate:0,impact:0,heel:-1,load:null as 'barbell'|'dumbbells'|null};
 }
 export type Pose=ReturnType<typeof skeleton>;
 
@@ -123,7 +124,12 @@ function climb(p:Pose,g:Customer,l:Look,bank:Bank,lane:Lane,f:number){
   const size=l.stature;
   const plane=point.clone().addScaledVector(bank.normal,.365*size);
   // On steep panels the shoulders need additional space clear of the wall.
-  plane.addScaledVector(bank.normal,Math.max(0,bank.slope)*1.25);
+  const steep=(i:number)=>{
+    const low=h[i],high=h[Math.min(last,i+gap)];
+    const slope=Math.max(0,high.clone().sub(low).dot(bank.normal)/Math.max(.2,high.y-low.y));
+    return slope<.24?slope*1.25:.3+(slope-.24)*.95;
+  };
+  plane.addScaledVector(bank.normal,mix(steep(n),steep(n+1),smooth(phase)));
   plane.y-=.07*size;
   const local=(i:number)=>h[i].clone().sub(plane).applyAxisAngle(up,-yaw).divideScalar(size);
   const reach=Math.sin(Math.PI*hand);
@@ -194,13 +200,75 @@ function climb(p:Pose,g:Customer,l:Look,bank:Bank,lane:Lane,f:number){
   }
 }
 
+const equipment=new Map(zonesOf(GYM_LAYOUT).map(z=>[z.id,z.kind==='training'?z.equipment:undefined]));
+
+// Repetitions run on game time, so they pause and speed up with everything else.
+function train(p:Pose,l:Look,t:number,f:number,kit:Equipment){
+  const size=l.stature,beat=t*.2+l.phase;
+  const rep=.5-.5*Math.cos(beat);
+  // Step up to the equipment at the start and away from it at the end.
+  const on=smooth(f/.07)*smooth((1-f)/.07);
+  for(let i=0;i<2;i++){
+    const s=i*2-1;
+    p.feet[i].set(s*.16,.069,0);
+    p.hands[i].set(s*.32,.88,.1);
+  }
+  if(kit==='pullUpBar'||kit==='hangboard'){
+    const pullUp=kit==='pullUpBar';
+    // Hangboarders hold still, then drop off to shake out.
+    const hold=on*(pullUp?1:smooth((Math.sin(t*.055+l.phase)+.55)/.3));
+    const grip=(pullUp?BAR_HEIGHT:BOARD_HEIGHT)/size,z=(pullUp?.02:.17)/size;
+    const chest=grip-(pullUp?.65-.45*rep:.64),sway=.03*Math.sin(beat*.5);
+    p.chest.lerp(v(0,chest,pullUp?-.1*rep:0),hold);
+    p.hip.lerp(v(sway,chest-.54,pullUp?.06*rep:.02),hold);
+    for(let i=0;i<2;i++){
+      const s=i*2-1;
+      p.hands[i].lerp(v(s*(pullUp?.3:.22),grip,z),hold);
+      p.feet[i].lerp(v(s*.09+sway,chest-1.31,-.3),hold);
+    }
+    p.tilt=-.2*hold;
+  }else if(kit==='squatRack'){
+    const down=rep*on;
+    p.load='barbell';
+    p.hip.set(0,.92-.4*down,-.3*down);
+    p.chest.set(0,p.hip.y+.51,.05+.02*down);
+    p.tilt=.08;
+    for(let i=0;i<2;i++){
+      const s=i*2-1;
+      p.feet[i].set(s*.24,.069,0);
+      p.hands[i].set(s*.44,p.chest.y+.1,p.chest.z-.17);
+    }
+  }else if(kit==='dumbbells'){
+    p.load='dumbbells';
+    for(let i=0;i<2;i++){
+      const s=i*2-1,lift=on*(.5-.5*Math.cos(beat+i*Math.PI));
+      p.hands[i].set(s*(.34-.05*lift),.86+.5*lift,.12+.34*Math.sin(Math.PI*lift*.75));
+    }
+    p.shift=Math.sin(beat)*.3;
+  }else{
+    p.load='dumbbells';
+    p.base.add(v(0,0,-.72).applyAxisAngle(up,p.yaw));
+    p.hip.y=.61/size;
+    p.chest.set(0,p.hip.y+.52,-.06);
+    for(let i=0;i<2;i++){
+      const s=i*2-1;
+      p.feet[i].set(s*.22,.069,.5);
+      p.hands[i].set(s*(.42-.14*rep*on),p.chest.y+.12+.48*rep*on,.06);
+    }
+  }
+}
+
 export function poseFor(g:Customer,l:Look,time:number,position:Vector3,bank?:Bank){
   const p=skeleton(position.clone(),Math.atan2(g.direction.x,g.direction.z));
   const f=clamp(1-(g.ticksLeft-time%1)/Math.max(1,g.duration));
   const lane=bank?.lanes.get(g.routeId??'');
   if(bank&&lane&&(g.activity==='climbing'||g.activity==='landing'||g.activity==='celebrating')){
     climb(p,g,l,bank,lane,f);
-  }else floorPose(p,g,l,time,f);
+    return p;
+  }
+  const kit=equipment.get(g.zoneId??'');
+  if(g.activity==='training'&&kit)train(p,l,time,f,kit);
+  else floorPose(p,g,l,time,f);
   return p;
 }
 

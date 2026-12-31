@@ -153,6 +153,21 @@ export class Actors {
       this.part('round',l.shoe,offset(shoe,0,.043,.04),.192,.117,.311,p.heel===i?-.94:0,s*.13);
       if(p.rope)this.bone('#e99336',hip,base.clone().lerp(knee,.41),.073);
     }
+    if(p.load){
+      const [a,b]=p.hands;
+      const bar=(from:Vector3,to:Vector3,width:number,tint='#c9d1d2')=>this.bone(tint,from,to,width);
+      if(p.load==='barbell'){
+        const y=(a.y+b.y)/2,z=(a.z+b.z)/2;
+        bar(v(-1,y,z),v(1,y,z),.05);
+        for(const s of [-1,1]){
+          bar(v(s*.7,y,z),v(s*.78,y,z),.46,'#e4573d');
+          bar(v(s*.8,y,z),v(s*.88,y,z),.36,'#3f78b8');
+        }
+      }else for(const hand of [a,b]){
+        bar(offset(hand,-.14,0,.03),offset(hand,.14,0,.03),.05);
+        for(const s of [-1,1])bar(offset(hand,s*.09,0,.03),offset(hand,s*.18,0,.03),.19,'#27323a');
+      }
+    }
     if(p.chalk)for(let i=0;i<6;i++){
       const f=(t*.075+i*.32)%1;
       const dust=offset(p.hands[1],(i-3)*.065*f,.36*f,.08);
