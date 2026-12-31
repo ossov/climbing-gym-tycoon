@@ -124,7 +124,12 @@ function climb(p:Pose,g:Customer,l:Look,bank:Bank,lane:Lane,f:number){
   const size=l.stature;
   const plane=point.clone().addScaledVector(bank.normal,.365*size);
   // On steep panels the shoulders need additional space clear of the wall.
-  plane.addScaledVector(bank.normal,Math.max(0,bank.slope)*1.25);
+  const steep=(i:number)=>{
+    const low=h[i],high=h[Math.min(last,i+gap)];
+    const slope=Math.max(0,high.clone().sub(low).dot(bank.normal)/Math.max(.2,high.y-low.y));
+    return slope<.24?slope*1.25:.3+(slope-.24)*.95;
+  };
+  plane.addScaledVector(bank.normal,mix(steep(n),steep(n+1),smooth(phase)));
   plane.y-=.07*size;
   const local=(i:number)=>h[i].clone().sub(plane).applyAxisAngle(up,-yaw).divideScalar(size);
   const reach=Math.sin(Math.PI*hand);

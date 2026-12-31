@@ -1,7 +1,9 @@
 import { ExtrudeGeometry, Group, Mesh, MeshLambertMaterial, Shape, Vector3 } from 'three';
 import type { Edge, GymLayout, RoomPlan, WallZone } from '../../shared/contract';
+import { centreX, centreZ } from '../layout';
 import { wallFade, type WallSection } from './fade';
 import { Solids } from './solids';
+import { crown, padding } from './folded';
 import { equip, type Load } from './training';
 import { wallBank } from './wall';
 
@@ -10,7 +12,13 @@ import { wallBank } from './wall';
 
 const GLASS_HEIGHT=3.8;
 const FLOORS:Record<RoomPlan['id'],string>={
-  kids:'#e6b85c',cafe:'#c98f5e',garden:'#9db98a',training:'#66727b',tower:'#c7a37e',comp:'#d98e6a',
+  kids:'#e6b85c',cafe:'#c98f5e',garden:'#c9a77d',training:'#66727b',tower:'#c7a37e',comp:'#77818a',
+};
+
+// Real bouldering areas are padded from wall to wall, in metres from the hall's corner.
+const PADS:Partial<Record<RoomPlan['id'],{outline:[number,number][];colour:string;edge:string}>>={
+  garden:{outline:[[3,-4],[3,-10],[9,-18],[23,-18],[29,-12],[29,-4]],colour:'#a9b3b6',edge:'#ee8a4a'},
+  comp:{outline:[[37,0],[41,0],[43,4],[43,9],[39,13],[34.6,13],[37,9]],colour:'#2f3843',edge:'#f0b840'},
 };
 
 function slab(outline:RoomPlan['outline'],top:number,depth:number,colour:string){
@@ -79,22 +87,13 @@ export function buildRoom(plan:RoomPlan,layout:GymLayout){
   }
   const furniture=props.build();
   const mats=new Solids();
-  for(const {x,z,turn=0,width} of walls){
+  const pad=PADS[plan.id];
+  if(pad)group.add(padding(pad.outline.map(([x,z])=>({x:x-centreX,z:z-centreZ})),pad.colour,pad.edge));
+  else for(const {x,z,turn=0,width} of walls){
     mats.piece('box','#7e9da9',x+1.6*Math.sin(turn),.012,z+1.6*Math.cos(turn),width,.024,3.2,0,turn);
   }
   group.add(furniture,mats.build(),...loads.map(l=>l.mesh));
-
-  // Islands are hollow. Close the top with timber and a rough, mossy crown.
-  for(const {outline,height} of plan.islands??[]){
-    const x=outline.reduce((n,p)=>n+p.x,0)/outline.length,z=outline.reduce((n,p)=>n+p.z,0)/outline.length;
-    const wider=outline.map(p=>({x:x+(p.x-x)*1.1,z:z+(p.z-z)*1.1}));
-    const crown=new Solids();
-    for(let i=0;i<9;i++){
-      const a=i*2.4,r=.75*Math.sqrt(i);
-      crown.piece('rock',['#7f9a6c','#93a88a','#6d8a63'][i%3],x+r*Math.cos(a),height+.3,z+r*Math.sin(a),1.7-r*.2,.9-r*.12,1.6-r*.2,0,a);
-    }
-    group.add(slab(wider,height+.3,.3,'#9b643f'),crown.build());
-  }
+  if(plan.islands)group.add(crown(walls.filter(w=>w.name.startsWith('Island'))));
 
   const doors=layout.rooms.map(r=>r.door);
   const glass=plan.glass.map(edge=>glazing(edge,middle,doors));

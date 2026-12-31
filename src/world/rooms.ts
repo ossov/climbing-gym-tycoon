@@ -1,4 +1,5 @@
 import type { Equipment, Footprint, RoomId, RoomPlan, Vec2, WallZone } from '../shared/contract';
+import { foldWalls, type Fold, type FoldedRun, type Profile, type Relief } from './folds';
 
 // The six expansion rooms. Every game has the same rooms in the same places.
 // Written in metres from the main hall's back left corner, then centred on the
@@ -33,6 +34,8 @@ interface RoomSpec {
   door: [Point, Point];
   glass: [Point, Point][];
   walls: WallSpec[];
+  /** Joins consecutive walls, starting at index `first`, into one folded surface. */
+  folded?: { first: number; count: number; run: FoldedRun }[];
   rest: { name: string; spots: Point[] };
   islands?: { outline: Point[]; height: number }[];
   stations?: { name: string; equipment: Equipment; turn: number; spots: Point[] }[];
@@ -57,12 +60,21 @@ function wall(id: string, spec: WallSpec, middle: Vec2): WallZone {
   };
 }
 
+/** The shape of every folded wall, by zone id. Other walls are flat panels. */
+export const RELIEFS = new Map<string, Relief>();
+
 function room(spec: RoomSpec): RoomPlan {
   const outline = spec.outline.map(at);
   const middle = {
     x: outline.reduce((n, p) => n + p.x, 0) / outline.length,
     z: outline.reduce((n, p) => n + p.z, 0) / outline.length,
   };
+  const walls = spec.walls.map((w, i) => wall(spec.id + '-' + (i + 1), w, middle));
+  for (const { first, count, run } of spec.folded ?? []) {
+    const placed = walls.slice(first, first + count)
+      .map((zone, i) => ({ zone, from: at(spec.walls[first + i].from), to: at(spec.walls[first + i].to) }));
+    for (const [id, relief] of foldWalls(run, placed)) RELIEFS.set(id, relief);
+  }
   return {
     id: spec.id, name: spec.name, via: spec.via, outline,
     door: { from: at(spec.door[0]), to: at(spec.door[1]) },
@@ -70,7 +82,7 @@ function room(spec: RoomSpec): RoomPlan {
     obstacles: spec.obstacles,
     islands: spec.islands?.map(({ outline: ring, height }) => ({ outline: ring.map(at), height })),
     zones: [
-      ...spec.walls.map((w, i) => wall(spec.id + '-' + (i + 1), w, middle)),
+      ...walls,
       ...(spec.stations ?? []).map(({ name, equipment, turn, spots }) => {
         const points = spots.map(at);
         const mean = (key: 'x' | 'z') => points.reduce((n, p) => n + p[key], 0) / points.length;
@@ -89,6 +101,72 @@ const ISLAND = Array.from({ length: 8 }, (_, i): Point => {
   const turn = (i + 0.5) * Math.PI / 4;
   return [ISLAND_AT[0] + 3.3 * Math.cos(turn), ISLAND_AT[1] + 3.3 * Math.sin(turn)];
 });
+
+const fold = (at: number, paint: string, ...profile: Profile): Fold => ({ at, paint, profile });
+
+// Shapes and colours drawn from photos of modern bouldering gyms. The island is
+// a leaning, angular boulder: easy slabs to the south, a prow to the north west.
+const ISLAND_FOLDS: FoldedRun = {
+  closed: true,
+  colours: { w: '#efece2', m: '#8fc9bd', t: '#4f9c98', n: '#2f4a63', o: '#ee8a4a' },
+  folds: [
+    fold(0, 'nwwwww', .1, 1.2, .35, 2.6, .3, 3.9, -.2),
+    fold(.5, 'nnwwwm', .3, 1.3, .15, 2.6, -.2, 3.6, -.7),
+    fold(1, 'nwwmmm', .5, 1.2, .4, 2.4, 0, 3.4, -.5),
+    fold(1.5, 'wwwwmw', .2, 1.1, 0, 2.4, -.4, 3.3, -.9),
+    fold(2, 'wmmmww', .4, 1.3, .5, 2.6, .2, 3.7, -.2),
+    fold(2.5, 'mmmttt', 0, 1.2, .1, 2.6, .2, 3.9, .1),
+    fold(3, 'mttttn', -.2, 1.2, .3, 2.7, .6, 4.2, .6),
+    fold(3.5, 'tnnnno', -.3, 1.2, .1, 2.8, .8, 4.4, 1),
+    fold(4, 'nnnoon', -.4, 1.1, .4, 2.8, 1.1, 4.7, 1.2),
+    fold(4.5, 'nnonnn', -.2, 1.3, .2, 2.9, .9, 4.6, 1),
+    fold(5, 'nwwwwn', -.3, 1.2, .3, 2.7, .9, 4.5, .9),
+    fold(5.5, 'wwwmww', 0, 1.2, 0, 2.7, .5, 4.2, .7),
+    fold(6, 'wmmmmw', .1, 1.2, .5, 2.7, .6, 4.1, .4),
+    fold(6.5, 'mmttmm', 0, 1.2, .1, 2.6, .1, 4, .1),
+    fold(7, 'mttwww', .2, 1.3, .4, 2.7, .4, 4.1, 0),
+    fold(7.5, 'nnwwww', .1, 1.2, 0, 2.6, .2, 4, 0),
+  ],
+};
+// The back wall runs unbroken from steep waves on the left to slabs on the right.
+const GARDEN_FOLDS: FoldedRun = {
+  colours: { w: '#efece2', m: '#8fc9bd', t: '#4f9c98', n: '#2f4a63', o: '#ee8a4a', p: '#e6c08c' },
+  folds: [
+    fold(0, 'wwwwwm', .2, 1.4, .25, 3.4, .5, 4.6, .9),
+    fold(.3, 'nwwmmm', .15, 1.2, .5, 3, 1.6, 5.2, 2.2),
+    fold(.5, 'nnmmmt', .5, 1.6, .3, 3.4, .9, 5.6, 1.7),
+    fold(.78, 'nnnttt', .15, 1, .6, 3.4, 2, 5.6, 2.5),
+    fold(1, 'nnnnto', .2, 1.3, .5, 3.2, 1.5, 5.6, 2.1),
+    fold(1.3, 'nnnoon', .15, 1.1, .4, 3.2, 1.8, 5.4, 2.6),
+    fold(1.65, 'nnoonn', .2, 1.5, .6, 3.3, 1.8, 5.2, 2.5),
+    fold(1.85, 'nwwwwp', .7, 1.6, .9, 3.2, 1.3, 5.2, 1.5),
+    fold(2, 'wwwwpp', .9, 1.6, .8, 3.2, .7, 5, .6),
+    fold(2.35, 'pwwwww', 1.3, 1.6, 1, 3.3, .55, 4.8, .2),
+    fold(2.6, 'pppwww', 1, 1.4, .95, 3.1, .7, 4.6, .3),
+    fold(2.8, 'ppppwm', 1.4, 1.8, 1.15, 3.2, .6, 4.4, .25),
+    fold(3, 'pwwmmm', 1, 1.6, .75, 3.2, .5, 4.6, .3),
+    fold(3.3, 'wwwwmw', 1.4, 1.7, 1.1, 3.2, .6, 5, .25),
+    fold(3.55, 'twwwww', 1, 1.5, .9, 3, .65, 4.7, .3),
+    fold(3.8, 'ttmwww', 1.4, 1.7, 1, 3.2, .5, 4.4, .25),
+    fold(4, '', .6, 1.6, .5, 3.2, .35, 4.2, .2),
+  ],
+};
+// A competition wall is one wide, pale stage backdrop with a few huge facets.
+const COMP_FOLDS: FoldedRun = {
+  banner: .75,
+  colours: { l: '#d5d8d6', g: '#bcc2c3', d: '#353d47', b: '#3565a8' },
+  folds: [
+    fold(0, 'dlllll', .3, 1.9, .3, 3.8, .3, 5.4, .3),
+    fold(.5, 'lllggg', .2, 1.7, .6, 3.6, .5, 5.6, .9),
+    fold(1, 'dllllg', .3, 1.9, .5, 3.9, 1.2, 5.8, 1.5),
+    fold(1.4, 'ddllll', .2, 1.6, .5, 3.4, 1.4, 5.8, 2.2),
+    fold(1.7, 'ddddgg', .3, 2, .8, 4, 1.7, 5.8, 2.1),
+    fold(2, 'glllll', .7, 1.8, .8, 3.8, 1.1, 5.8, 1.2),
+    fold(2.45, 'llllgl', 1.5, 2, 1.1, 3.8, .6, 5.8, .3),
+    fold(2.7, 'ldllll', 1, 2, .95, 4, .6, 5.8, .3),
+    fold(3, '', 1.3, 1.8, .9, 3.8, .4, 5.6, .2),
+  ],
+};
 
 export const ROOMS: RoomPlan[] = [
   room({
@@ -133,6 +211,7 @@ export const ROOMS: RoomPlan[] = [
       { name: 'Long slab', from: [16, -18], to: [23, -18], lanes: 2, angle: 'slab', height: 5 },
       { name: 'Corner slab', from: [23, -18], to: [29, -12], lanes: 2, angle: 'slab', height: 5 },
     ],
+    folded: [{ first: 0, count: 8, run: ISLAND_FOLDS }, { first: 8, count: 4, run: GARDEN_FOLDS }],
     islands: [{ outline: ISLAND, height: ISLAND_HEIGHT }],
     rest: { name: 'Boulder garden', spots: [[5.5, -2.5], [8.5, -2.2], [12, -2], [18.5, -2.2], [26, -3], [26.5, -7], [5, -7]] },
     obstacles: [box(11.9, -10.35, 18.1, -7.65), box(13.65, -12.1, 16.35, -5.9), box(12.8, -11.2, 17.2, -6.8)],
@@ -147,6 +226,7 @@ export const ROOMS: RoomPlan[] = [
       { name: 'Finals wall', from: [43, 4], to: [43, 9], lanes: 1, angle: 'overhang', height: 5.8, style: 'comp' },
       { name: 'Coordination slab', from: [43, 9], to: [39, 13], lanes: 2, angle: 'slab', height: 5.8, style: 'comp' },
     ],
+    folded: [{ first: 0, count: 3, run: COMP_FOLDS }],
     rest: { name: 'Competition stands', spots: [[31, 3], [31.5, 9.2], [34.3, 6.5], [33.8, 11.2], [36.4, 2.6]] },
     obstacles: [box(30, 5.2, 33.5, 8)],
   }),
