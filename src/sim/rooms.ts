@@ -39,9 +39,9 @@ export const ROOM_RULES: Record<RoomId, RoomRules> = {
       ['Desert Isle', 4, 0, 3], ['Castaway', 5, 0, 4]],
   },
   training: {
-    name: 'Training room', about: 'Steep boards and weights for strong climbers.',
+    name: 'Training room', about: 'Hangboards, pull-up bars and weights. Training makes climbers stronger.',
     price: 15_000, upkeep: 180, capacity: 5, draw: 0.15, appeal: 12, favours: 'Gym bro', requires: 'comp',
-    routes: [['Max Hang', 1, 0, 6], ['One Rep', 2, 0, 7]],
+    routes: [],
   },
   tower: {
     name: 'Rope tower', about: 'Tall lead, top rope and autobelay walls.',

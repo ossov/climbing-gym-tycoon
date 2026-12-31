@@ -41,13 +41,14 @@ Every game has the same six rooms, in the same places, at the same starting pric
 | Kids' corner | $6,000 | 3 | Beginners |
 | Café | $8,000 | 0, sells food and drinks | Regulars |
 | Boulder garden | $12,000 | 6, two on a free-standing boulder | Regulars |
-| Training room | $15,000 | 2 | Gym bros |
+| Training room | $15,000 | 0, 12 training stations | Gym bros |
 | Rope tower | $20,000 | 6 | Veterans |
 | Competition wing | $30,000 | 4 | Comp kids |
 
 - `src/world/rooms.ts` is the floor plan: outlines, doorways, walls, furniture footprints and where people stand. `GYM_LAYOUT.rooms` always holds all six; `GameState.rooms` says which are open. Outlines must stay convex, and each room has one doorway.
 - `src/sim/rooms.ts` holds prices, running costs, routes and effects. Each room raises the visitor limit, arrivals, daily cost and the most people will pay for a day pass. Prices are first guesses to tune.
 - `src/world/orbit/rooms.ts` draws plain placeholder rooms, to be replaced with real models.
+- The training room has hangboards, pull-up bars, squat racks, dumbbells and benches instead of climbing walls. Visitors sometimes train instead of climbing, gym bros most of all. A session makes them stronger and counts as one climb of their visit. `src/world/orbit/training.ts` models the equipment and `train` in `pose.ts` moves the people.
 - `WallZone.turn` sets a wall at any angle. Main hall walls still use `facing`.
 - Moving a wall, lane or doorway changes gameplay and can break saves, so agree on it first. `tests/rooms.test.ts` checks the plan.
 

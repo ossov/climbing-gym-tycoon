@@ -76,7 +76,7 @@ function act(c: Customer, activity: Activity, ticks: number) {
   c.duration = c.ticksLeft = ticks;
 }
 
-function idleSpot(s: GameState, layout: GymLayout, kind: 'rest' | 'reception') {
+function idleSpot(s: GameState, layout: GymLayout, kind: 'rest' | 'reception' | 'training') {
   const occupied = (spot: Vec2) => s.customers.some(c => c.destination.x === spot.x && c.destination.z === spot.z);
   const spots = zonesOf(layout, s.rooms).filter(z => z.kind === kind).flatMap(z =>
     z.spots.filter(p => !occupied(p)).map(p => ({ id: z.id, point: p })));
@@ -111,8 +111,19 @@ function rest(s: GameState, layout: GymLayout, c: Customer) {
   }
 }
 
+/** Head for a free training station. False when there is none. */
+function train(s: GameState, layout: GymLayout, c: Customer): boolean {
+  const spot = idleSpot(s, layout, 'training');
+  if (spot) go(c, spot.id, spot.point);
+  return spot !== null;
+}
+
 function chooseRoute(s: GameState, layout: GymLayout, c: Customer) {
   const p = s.profiles[c.id];
+  if (s.rooms.includes('training')) {
+    const odds = ROOM_RULES.training.favours === p.kind ? BALANCE.trainOddsKeen : BALANCE.trainOdds;
+    if (random(s) < odds && train(s, layout, c)) return;
+  }
   let best: Route | undefined;
   let score = -Infinity;
   for (const r of s.routes) {
@@ -122,6 +133,7 @@ function chooseRoute(s: GameState, layout: GymLayout, c: Customer) {
     if (value > score) { best = r; score = value; }
   }
   if (!best) {
+    if (train(s, layout, c)) return;
     speak(s, c, 'Busy today!');
     mood(p, -3);
     return rest(s, layout, c);
@@ -131,8 +143,9 @@ function chooseRoute(s: GameState, layout: GymLayout, c: Customer) {
   c.routeId = best.id;
 }
 
-function reach(s: GameState, c: Customer) {
+function reach(s: GameState, layout: GymLayout, c: Customer) {
   const p = s.profiles[c.id];
+  const zone = zonesOf(layout, s.rooms).find(z => z.id === c.zoneId);
   if (c.zoneId === 'desk') {
     act(c, 'checkingIn', BALANCE.checkInMinutes * TICKS_PER_MINUTE);
     c.direction = { x: 0, z: -1 };
@@ -143,6 +156,10 @@ function reach(s: GameState, c: Customer) {
     act(c, 'climbing', randomInt(s, BALANCE.climbMinutes) * TICKS_PER_MINUTE);
     r.attempts++;
     if (random(s) < 0.27) speak(s, c, pick(s, VOICE[p.kind]));
+  } else if (zone?.kind === 'training') {
+    act(c, 'training', randomInt(s, BALANCE.trainMinutes) * TICKS_PER_MINUTE);
+    c.direction = { x: Math.sin(zone.turn ?? 0), z: Math.cos(zone.turn ?? 0) };
+    if (random(s) < 0.3) speak(s, c, pick(s, ['Last set!', 'Three more…', 'Light weight!', 'Is this helping?']));
   } else {
     act(c, 'resting', randomInt(s, BALANCE.restMinutes) * TICKS_PER_MINUTE);
     c.direction = { x: -1, z: -0.1 };
@@ -188,6 +205,13 @@ function finish(s: GameState, layout: GymLayout, c: Customer) {
       mood(p, 2);
     }
     chooseRoute(s, layout, c);
+  } else if (c.activity === 'training') {
+    // A session counts towards the visit, like a climb.
+    c.climbsLeft--;
+    p.skill = Math.min(8, p.skill + 0.06);
+    mood(p, 1);
+    if (c.climbsLeft === 0) go(c, null, layout.entrance);
+    else rest(s, layout, c);
   } else if (c.climbsLeft === 0) {
     go(c, null, layout.entrance);
   } else rest(s, layout, c);
@@ -214,7 +238,7 @@ export function updateCustomers(s: GameState, layout: GymLayout): void {
         c.position = { ...next };
         if (c.waypoints.length) { c.waypoints.shift(); return true; }
         if (c.zoneId === null) return false;
-        reach(s, c);
+        reach(s, layout, c);
       }
     } else if (--c.ticksLeft <= 0) finish(s, layout, c);
     return true;

@@ -41,8 +41,14 @@ export interface WallZone extends ZoneBase {
   turn?: number;
 }
 
+export type Equipment = 'pullUpBar' | 'hangboard' | 'squatRack' | 'dumbbells' | 'bench';
+
 export interface FloorZone extends ZoneBase {
-  kind: 'reception' | 'rest';
+  kind: 'reception' | 'rest' | 'training';
+  /** What visitors use at every spot of a training zone. */
+  equipment?: Equipment;
+  /** Which way they face while training, as for `WallZone.turn`. */
+  turn?: number;
 }
 
 export type Zone = WallZone | FloorZone;
@@ -86,7 +92,7 @@ export interface Footprint { left: number; right: number; back: number; front: n
 
 // ---------- Game state: written only by the simulation. Must stay plain JSON. ----------
 
-export type Activity = 'walking' | 'checkingIn' | 'climbing' | 'resting' | 'landing' | 'celebrating';
+export type Activity = 'walking' | 'checkingIn' | 'climbing' | 'resting' | 'training' | 'landing' | 'celebrating';
 export type Archetype = 'Beginner' | 'Gym bro' | 'Comp kid' | 'Regular' | 'Veteran';
 
 export interface Profile {

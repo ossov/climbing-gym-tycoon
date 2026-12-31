@@ -1,4 +1,4 @@
-import type { Footprint, RoomId, RoomPlan, Vec2, WallZone } from '../shared/contract';
+import type { Equipment, Footprint, RoomId, RoomPlan, Vec2, WallZone } from '../shared/contract';
 
 // The six expansion rooms. Every game has the same rooms in the same places.
 // Written in metres from the main hall's back left corner, then centred on the
@@ -33,6 +33,7 @@ interface RoomSpec {
   glass: [Point, Point][];
   walls: WallSpec[];
   rest: { name: string; spots: Point[] };
+  stations?: { name: string; equipment: Equipment; turn: number; spots: Point[] }[];
   obstacles: Footprint[];
 }
 
@@ -67,6 +68,12 @@ function room(spec: RoomSpec): RoomPlan {
     obstacles: spec.obstacles,
     zones: [
       ...spec.walls.map((w, i) => wall(spec.id + '-' + (i + 1), w, middle)),
+      ...(spec.stations ?? []).map(({ name, equipment, turn, spots }) => {
+        const points = spots.map(at);
+        const mean = (key: 'x' | 'z') => points.reduce((n, p) => n + p[key], 0) / points.length;
+        return { id: spec.id + '-' + equipment, name, kind: 'training' as const, equipment, turn, x: mean('x'), z: mean('z'),
+          width: 2, depth: 2, spots: points };
+      }),
       { id: spec.id + '-rest', name: spec.rest.name, kind: 'rest', ...middle, width: 4, depth: 4, spots: spec.rest.spots.map(at) },
     ],
   };
@@ -129,13 +136,20 @@ export const ROOMS: RoomPlan[] = [
     id: 'training', name: 'Training room', via: 'comp',
     outline: [[29, 0], [29, -10], [38, -10], [41, -6], [41, 0]],
     door: [[34, 0], [36, 0]],
-    glass: [[[29, 0], [29, -10]], [[29, -10], [38, -10]], [[41, -1], [41, 0]], [[41, 0], [29, 0]]],
-    walls: [
-      { name: 'System board', from: [38, -10], to: [41, -6], lanes: 1, angle: 'overhang', height: 4.4 },
-      { name: 'Power board', from: [41, -6], to: [41, -1], lanes: 1, angle: 'overhang', height: 4.4 },
+    glass: [[[29, 0], [29, -10]], [[29, -10], [38, -10]], [[38, -10], [41, -6]], [[41, -6], [41, 0]], [[41, 0], [29, 0]]],
+    walls: [],
+    stations: [
+      { name: 'Hangboards', equipment: 'hangboard', turn: Math.PI, spots: [[30.3, -9.1], [31.9, -9.1], [33.5, -9.1]] },
+      { name: 'Pull-up bars', equipment: 'pullUpBar', turn: Math.PI, spots: [[35.4, -8.7], [37.1, -8.7]] },
+      { name: 'Squat racks', equipment: 'squatRack', turn: Math.PI / 2, spots: [[39.3, -4.9], [39.3, -2.4]] },
+      { name: 'Dumbbells', equipment: 'dumbbells', turn: -Math.PI / 2, spots: [[30.6, -6.1], [30.6, -4.5], [30.6, -2.9]] },
+      { name: 'Weight benches', equipment: 'bench', turn: 0, spots: [[33.6, -3.9], [36.2, -3.9]] },
     ],
-    rest: { name: 'Training room', spots: [[31.8, -3], [31.8, -6], [33.9, -6.6], [35.8, -8.4]] },
-    obstacles: [box(29.6, -8, 30.6, -4), box(33, -8.6, 34.8, -7.6)],
+    rest: { name: 'Training room', spots: [[32, -1.3], [37.6, -0.9]] },
+    obstacles: [
+      box(29.4, -9.6, 34.4, -9.35), box(34.62, -8.8, 34.78, -8.6), box(36.1, -8.8, 36.4, -8.6), box(37.72, -8.8, 37.88, -8.6),
+      box(39.7, -5.6, 40, -1.7), box(29.2, -6.9, 29.8, -2.1), box(33.3, -5.3, 33.9, -4.2), box(35.9, -5.3, 36.5, -4.2),
+    ],
   }),
   room({
     id: 'tower', name: 'Rope tower', via: null,

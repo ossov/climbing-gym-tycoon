@@ -2,6 +2,7 @@ import { ExtrudeGeometry, Group, Mesh, MeshLambertMaterial, Shape, Vector3 } fro
 import type { Edge, GymLayout, RoomPlan, WallZone } from '../../shared/contract';
 import { wallFade, type WallSection } from './fade';
 import { Solids } from './solids';
+import { equip, type Load } from './training';
 import { wallBank } from './wall';
 
 // PLACEHOLDER ROOMS. Plain floors, glass and blocks that follow the floor plan
@@ -9,7 +10,7 @@ import { wallBank } from './wall';
 
 const GLASS_HEIGHT=3.8;
 const FLOORS:Record<RoomPlan['id'],string>={
-  kids:'#e6b85c',cafe:'#c98f5e',garden:'#9db98a',training:'#8b97a3',tower:'#c7a37e',comp:'#d98e6a',
+  kids:'#e6b85c',cafe:'#c98f5e',garden:'#9db98a',training:'#66727b',tower:'#c7a37e',comp:'#d98e6a',
 };
 
 function slab(outline:RoomPlan['outline'],top:number,depth:number,colour:string){
@@ -71,7 +72,9 @@ export function buildRoom(plan:RoomPlan,layout:GymLayout){
   const walls=plan.zones.filter((z):z is WallZone=>z.kind==='wall');
   const props=new Solids();
   props.name=plan.name;
-  for(const o of plan.obstacles){
+  const loads:Load[]=plan.zones.flatMap(z=>z.kind==='training'?equip(props,z):[]);
+  // Rooms with modelled equipment need no stand-in blocks.
+  if(!plan.zones.some(z=>z.kind==='training'))for(const o of plan.obstacles){
     props.box('#a5673f',(o.left+o.right)/2,.42,(o.back+o.front)/2,o.right-o.left,.84,o.front-o.back);
   }
   const furniture=props.build();
@@ -79,12 +82,12 @@ export function buildRoom(plan:RoomPlan,layout:GymLayout){
   for(const {x,z,turn=0,width} of walls){
     mats.piece('box','#7e9da9',x+1.6*Math.sin(turn),.012,z+1.6*Math.cos(turn),width,.024,3.2,0,turn);
   }
-  group.add(furniture,mats.build());
+  group.add(furniture,mats.build(),...loads.map(l=>l.mesh));
 
   const doors=layout.rooms.map(r=>r.door);
   const glass=plan.glass.map(edge=>glazing(edge,middle,doors));
   const banks=walls.map(wallBank);
   for(const {mesh} of [...glass,...banks])group.add(mesh);
   group.updateMatrixWorld();
-  return {group,furniture,banks,fades:[...glass.map(wallFade),...banks.map(b=>b.fade)]};
+  return {group,furniture,banks,loads,fades:[...glass.map(wallFade),...banks.map(b=>b.fade)]};
 }

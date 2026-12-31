@@ -7,6 +7,7 @@ import { applyCommand, createGame, openingDay, tick } from '../src/sim/game';
 import { ROOM_IDS, ROOM_RULES, roomRoutes } from '../src/sim/rooms';
 import { insideOutline, pathThrough } from '../src/sim/walking';
 import { GYM_LAYOUT as layout } from '../src/world/layout';
+import { fitVisitors } from '../src/world/restore';
 
 const ORDER: RoomId[] = ['kids', 'cafe', 'garden', 'comp', 'training', 'tower'];
 const build = (s: GameState, room: RoomId) => applyCommand(s, layout, { type: 'buildRoom', playerId: 'p1', room });
@@ -142,5 +143,49 @@ describe('building rooms', () => {
       bad.state.rooms = rooms;
       expect(() => decodeSave(JSON.stringify(bad))).toThrow();
     }
+  });
+
+  it('trains people, makes them stronger, and never puts two on one station', () => {
+    const s = createGame(5);
+    s.cash = 1_000_000;
+    build(s, 'comp');
+    build(s, 'training');
+    expect(s.routes.some(r => r.zoneId.startsWith('training'))).toBe(false);
+    let sessions = 0;
+    const training = new Map<number, number>();
+    for (let i = 0; i < 400 * TICKS_PER_MINUTE; i++) {
+      tick(s, layout);
+      const busy = s.customers.filter(c => c.activity === 'training');
+      const spots = busy.map(c => c.position.x + ',' + c.position.z);
+      if (new Set(spots).size !== spots.length) throw Error('shared station on tick ' + s.tick);
+      for (const [id, skill] of training) if (!busy.some(c => c.id === id)) {
+        if (skill < 8 && !(s.profiles[id].skill > skill)) throw Error('no stronger on tick ' + s.tick);
+        training.delete(id);
+        sessions++;
+      }
+      for (const c of busy) if (!training.has(c.id)) training.set(c.id, s.profiles[c.id].skill);
+    }
+    expect(sessions).toBeGreaterThan(10);
+  });
+
+  it('opens saves from when the training room had climbing walls', () => {
+    const s = createGame(5);
+    s.cash = 1_000_000;
+    build(s, 'comp');
+    build(s, 'training');
+    build(s, 'tower');
+    for (let i = 0; i < 1200; i++) tick(s, layout);
+    const old = JSON.parse(encodeSave(s)), before = old.state.routes.length;
+    const at = old.state.routes.findIndex((r: { zoneId: string }) => r.zoneId.startsWith('tower'));
+    old.state.routes.splice(at, 0, { ...old.state.routes[0], id: 'training-1:0', zoneId: 'training-1', name: 'Max Hang' });
+    const climber = old.state.customers[0];
+    Object.assign(climber, { zoneId: 'training-1', routeId: 'training-1:0', activity: 'climbing' });
+    old.state.profiles[climber.id].project = 'training-1:0';
+    const opened = decodeSave(JSON.stringify(old));
+    expect(opened.routes).toHaveLength(before);
+    expect(opened.customers[0]).toMatchObject({ zoneId: null, routeId: null, activity: 'walking' });
+    expect(opened.profiles[climber.id].project).toBeNull();
+    opened.customers = fitVisitors(opened.customers, layout, opened.routes);
+    for (let i = 0; i < 1200; i++) tick(opened, layout);
   });
 });

@@ -17,6 +17,16 @@ export function decodeSave(json: string): GameState {
     state.rooms ??= [];
     for(const book of [state.today,...(Array.isArray(state.history)?state.history:[])])if(book){book.sales ??= 0;book.building ??= 0;}
   }
+  // The training room used to have two climbing walls. Anyone on them heads home.
+  const removed=(id:unknown)=>typeof id==='string'&&/^training-\d/.test(id);
+  if(Array.isArray(state?.routes)&&state.routes.some(r=>removed(r?.id))){
+    state.routes=state.routes.filter(r=>!removed(r.id));
+    for(const c of state.customers??[]){
+      delete c.waypoints;
+      if(removed(c.zoneId))Object.assign(c,{zoneId:null,routeId:null,activity:'walking',ticksLeft:0,duration:0});
+    }
+    for(const p of Object.values(state.profiles??{}))if(removed(p.project))p.project=null;
+  }
   const rooms=state?.rooms;
   if(!Array.isArray(rooms) || rooms.some((id,i)=>!ROOM_IDS.includes(id) || rooms.indexOf(id)!==i ||
     (ROOM_RULES[id].requires && !rooms.slice(0,i).includes(ROOM_RULES[id].requires!)))) {
@@ -44,10 +54,13 @@ export function decodeSave(json: string): GameState {
 }
 
 export function loadSolo(): GameState | null {
+  let json:string|null=null;
   try {
-    const json=localStorage.getItem(slot);
+    json=localStorage.getItem(slot);
     return json ? decodeSave(json) : null;
   } catch {
+    // The new game will save over this one, so keep a copy.
+    try {if(json)localStorage.setItem(slot+'.unreadable',json);} catch {/* Storage is full or blocked. */}
     return null;
   }
 }

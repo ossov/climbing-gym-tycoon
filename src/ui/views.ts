@@ -28,7 +28,7 @@ export const row=(name:string,value:string,cls='')=>
   `<div class="detail"><span>${name}</span><strong class="${cls}">${value}</strong></div>`;
 export const colorChip=(r:Route)=>`<span class="grade" style="--hold:${r.colour}">${gradeLabel(r.zoneId,r.grade)}</span>`;
 const stateName:Record<Activity,string>={
-  walking:'Walking',climbing:'Climbing',checkingIn:'Checking in',resting:'Resting',celebrating:'Topping out',landing:'Coming down',
+  walking:'Walking',climbing:'Climbing',checkingIn:'Checking in',resting:'Resting',training:'Training',celebrating:'Topping out',landing:'Coming down',
 };
 function activity(c:Customer,layout:GymLayout) {
   const place=zonesOf(layout).find(z=>z.id===c.zoneId)?.name;
@@ -141,10 +141,12 @@ export function expansion(s:Readonly<GameState>,layout:GymLayout) {
 
 export function roomDetails(s:Readonly<GameState>,layout:GymLayout,id:RoomId) {
   const {name,about,price,upkeep,capacity,appeal,favours,routes:added}=ROOM_RULES[id];
+  const stations=layout.rooms.find(r=>r.id===id)?.zones.reduce((n,z)=>n+(z.kind==='training'?z.spots.length:0),0)??0;
   const open=s.rooms.includes(id), problem=buildProblem(s,id);
   return `${floorPlan(s,layout,id)}
   <h3>${name}</h3><p>${about}</p>
   ${added.length?row('New routes',String(added.length)):''}
+  ${stations?row('Training stations',String(stations)):''}
   ${row('Room for','+'+capacity+' visitors')}
   ${row('Top day-pass price','+'+money(appeal))}
   ${favours?row('Attracts',favours):''}

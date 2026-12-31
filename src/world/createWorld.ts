@@ -14,6 +14,7 @@ import { decor, pickFurniture } from './orbit/decor';
 import { wallFade } from './orbit/fade';
 import { behindWall, wallBank } from './orbit/wall';
 import { buildRoom } from './orbit/rooms';
+import type { Load } from './orbit/training';
 import { releaseBatches } from './orbit/solids';
 
 export const createWorld:CreateWorld = (container, layout) => {
@@ -43,6 +44,7 @@ export const createWorld:CreateWorld = (container, layout) => {
 
   const opened:RoomId[]=[];
   const furniture=[room];
+  const loads:Load[]=[];
   /** Add newly built rooms, and open the hall up to them. */
   function expand(ids:readonly RoomId[]){
     const first=lastTick<0;
@@ -55,6 +57,7 @@ export const createWorld:CreateWorld = (container, layout) => {
       banks.push(...built.banks);
       lasting.push(...built.fades);
       furniture.push(built.furniture);
+      loads.push(...built.loads);
     }
     const plans=layout.rooms.filter(r=>opened.includes(r.id));
     for(const pane of panes)releaseBatches(pane.mesh);
@@ -159,6 +162,10 @@ export const createWorld:CreateWorld = (container, layout) => {
       if(state.tick!==lastTick||!state.speed)time=lastTick=state.tick;
       else time=Math.min(lastTick+.99,time+dt*10*state.speed);
 
+      // A racked barbell leaves the rack while someone lifts it.
+      for(const {x,z,mesh} of loads){
+        mesh.visible=!state.customers.some(g=>g.activity==='training'&&g.destination.x===x&&g.destination.z===z);
+      }
       overlay.begin();
       if(fixture)overlay.fixture(fixture.name,fixture.point);
       guests.draw(state,time,dt,(g,feet,head)=>{
