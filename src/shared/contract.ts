@@ -71,7 +71,8 @@ export interface RouteHistory {
   best:number;
 }
 export interface Memory {
-  kind:'met'|'friends'|'partners'|'sent'|'project'|'progress'|'reset'|'watched'|'filmed'|'trained';
+  kind:'met'|'friends'|'partners'|'sent'|'project'|'progress'|'reset'|'watched'|'filmed'|'trained'|'crew';
+  companions?:number[];
   tick:number;
   friend?:number;
   route?:string;
@@ -170,6 +171,8 @@ export interface Bond {
   ids: [number,number];
   meetings:number;
   visitsTogether:number;
+  /** Distinct calendar days with an actual shared interaction. */
+  daysTogether?:number;
   visits:[number,number];
   climbs:number;
   lastMet:number;
@@ -185,7 +188,23 @@ export interface Exchange {
   kind:'break'|'send'|'miss';
 }
 
+export interface Crew {
+  id:number;
+  members:number[];
+  formed:number;
+  /** Ticks of the last contact with another member, one per person. */
+  active:Record<number,number>;
+  sessions:number;
+  lastSession:number;
+  weekday:number;
+  minute:number;
+  project?:{route:string;revision:number;started:number;participants:number[]};
+  lastSend?:{route:string;revision:number;grade:number;climber:number;tick:number};
+}
+
 export interface SocialState {
+  crews?:Crew[];
+  nextCrewId?:number;
   bonds:Record<string,Bond>;
   nextTalk:number;
   recent?:string[];
