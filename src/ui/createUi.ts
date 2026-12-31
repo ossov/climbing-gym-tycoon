@@ -135,7 +135,7 @@ export function createUi(root:HTMLElement, session: GameSession, layout:GymLayou
         <h3>Keyboard shortcuts</h3><p>Space to pause or resume. Use 1, 2 or 4 for speed. Press + or − to zoom, 0 to centre, and Esc to close a panel.</p>`;
       case 'help':return `<h3>Cover the daily costs</h3>
         <p>Set admission prices and keep climbers happy. Aim to earn ${money(BALANCE.dailyCost)} plus any route costs before 10 PM.</p>
-        <h3>Watch the climbers</h3><p>Select a visitor to see their skill and current project. Climbers remember unfinished routes and may return for another try.</p>
+        <h3>Watch the climbers</h3><p>Select a visitor to see today’s goal, their current project and their climbing history. Open a friend’s portrait to see what they remember, even after they leave.</p>
         <h3>Set the walls</h3><p>Select a hold or open Routes. Change a grade and choose new holds. Keep some easy climbs for beginners and harder projects for regulars.</p>
         ${cameraHelp}<p>Near walls turn translucent. Click through them to select a climber or identify furniture. Use the speech button to show or hide dialogue.</p>`;
       default:return '';

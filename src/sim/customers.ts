@@ -5,9 +5,13 @@ import { pick, random, randomInt } from './random';
 import { record } from './finance';
 import { pathAround } from './walking';
 import { afterClimb, oneLiner, updateTalk } from './dialogue';
-import { exertion, inLine, waitForRoute } from './turns';
+import { exertion, inLine } from './turns';
 import { demandAt, noteArrival, scheduledGuest } from './attendance';
-import { bond, company, distance, nextInLine, rememberAttempt, returningFriend, watchSpot, witness } from './relationships';
+import { decide, freeSpots } from './gymLife/decisions';
+import { lifeOf, visitOf } from './gymLife/personality';
+import { finishAttempt, startAttempt } from './gymLife/projects';
+import { finishBreak, needs } from './gymLife/needs';
+import { bond, distance, nextInLine, rememberAttempt, returningFriend, witness } from './relationships';
 
 const NAMES = ['Alex', 'Bo', 'Casey', 'Dani', 'Eli', 'Frankie', 'Gray', 'Harper', 'Indy', 'Jules', 'Kai', 'Lou',
   'Sylvie', 'Uri', 'Ada', 'Ash', 'Kat', 'Finn', 'Bea', 'Tess', 'Parker', 'Nico', 'Anya', 'Cleo',
@@ -24,14 +28,18 @@ function chooseProfile(s: GameState): Profile | undefined {
   const expected=scheduledGuest(s,available);
   if(expected)return expected;
   const free=available.filter(p=>!p.routine);
-  const returning = free.filter(p => s.tick - p.lastVisit > 120 * TICKS_PER_MINUTE);
+  // An all-day pass holder may come back for a second session on a
+  // project, but only after a real break. Regulars follow their routine.
+  const today=clockAt(s.tick).day;
+  const returning=free.filter(p=>clockAt(p.lastVisit).day<today||
+    p.project&&s.tick-p.lastVisit>=BALANCE.life.secondSessionMinutes*TICKS_PER_MINUTE);
   if (returning.length && random(s) < 0.68) {
     const friend = returningFriend(s, returning);
     if (friend) return friend;
     const candidates = [pick(s, returning), pick(s, returning)];
     return candidates.sort((a, b) => b.satisfaction - a.satisfaction)[0];
   }
-  if (all.length >= BALANCE.maxProfiles) return free.length ? pick(s, free) : undefined;
+  if (all.length >= BALANCE.maxProfiles) return returning.length ? pick(s, returning) : undefined;
   const id = s.nextCustomerId++;
   const index = randomInt(s, [0, TYPES.length - 1]);
   const first = NAMES[(id * 13) % NAMES.length];
@@ -48,6 +56,12 @@ function go(c: Customer, zoneId: string | null, destination: Vec2) {
   c.zoneId = zoneId;
   c.destination = { ...destination };
   delete c.waypoints;
+  delete c.highPoint;
+  if(c.visit){
+    delete c.visit.intent;
+    delete c.visit.companion;
+    if(!zoneId)c.visit.intent='leave';
+  }
   delete c.sideline;
   delete c.waiting;
   delete c.brushing;
@@ -63,90 +77,76 @@ function act(c: Customer, activity: Activity, ticks: number) {
   c.duration = c.ticksLeft = ticks;
 }
 
-function idleSpot(s: GameState, layout: GymLayout, kind: 'rest' | 'reception', guest?: Customer) {
-  const occupied = (spot: Vec2) => s.customers.some(c => c.destination.x === spot.x && c.destination.z === spot.z);
-  const spots = layout.zones.filter(z => z.kind === kind).flatMap(z =>
-    z.spots.filter(p => !occupied(p)).map(p => ({ id: z.id, point: p })));
-  if (!spots.length) return null;
-  return (guest && company(s, guest, spots)) ?? pick(s, spots);
-}
-
 function arrive(s: GameState, layout: GymLayout) {
   const {day,hour}=clockAt(s.tick);
   const demand = Math.max(0, 1 - s.dayPassPrice / BALANCE.priceNobodyPays)*demandAt(day,hour);
   if (s.customers.length >= BALANCE.maxCustomers || random(s) >= BALANCE.arrivalsPerMinute / TICKS_PER_MINUTE * demand) return;
-  const desk = idleSpot(s, layout, 'reception');
-  if (!desk) return;
+  const desks=freeSpots(s,layout,'reception');
+  if(!desks.length)return;
+  const desk=pick(s,desks);
   const p = chooseProfile(s);
   if (!p) return;
+  const reentry=p.visits>0&&clockAt(p.lastVisit).day===day;
   p.visits++;
   p.lastVisit = s.tick;
   const c: Customer = {
     id: p.id, name: p.name, position: { ...layout.entrance }, destination: { ...desk.point },
     zoneId: desk.id, activity: 'walking', ticksLeft: 0, duration: 0, climbsLeft: randomInt(s, BALANCE.climbsPerVisit),
-    routeId: null, direction: { x: 0, z: -1 }, paidPrice: s.dayPassPrice, completes: false, speech: '', speechUntil: 0,
+    routeId: null, direction: { x: 0, z: -1 }, paidPrice: reentry?0:s.dayPassPrice, completes: false, speech: '', speechUntil: 0,
   };
   go(c, desk.id, desk.point);
   noteArrival(s,p,c);
+  const visit=visitOf(s,c);
+  if(reentry)visit.reentry=true;
   if (p.visits > 1) oneLiner(s, c, 'arrive');
   s.customers.push(c);
-}
-
-function rest(s: GameState, layout: GymLayout, c: Customer) {
-  const spot = idleSpot(s, layout, 'rest', c);
-  if (spot) go(c, spot.id, spot.point);
-  else {
-    // A free patch of floor alongside the mats, never on a route.
-    go(c, 'rail', { x: -5.3 + (c.id % 9) * 1.1, z: -2.4 + (c.id % 3) * 0.55 });
-  }
 }
 
 function takeTurn(layout:GymLayout,c:Customer,r:Route){
   const wall=layout.zones.find(z=>z.id===r.zoneId)!;
   go(c,wall.id,wall.spots[r.lane]);
   c.routeId=r.id;
+  if(c.visit)c.visit.intent='turn';
 }
 
-function chooseRoute(s: GameState, layout: GymLayout, c: Customer) {
-  const p = s.profiles[c.id];
-  const partner = watchSpot(s, layout, c);
-  if (partner) {
-    const { g, r, spot } = partner;
-    go(c, r.zoneId, spot.watch);
-    c.sideline = { partner: g.id, role: 'watch', route: r.id, revision: r.revision };
-    return;
+function chooseActivity(s:GameState,layout:GymLayout,c:Customer){
+  const v=visitOf(s,c);
+  const choice=decide(s,layout,c);
+  switch(choice.kind){
+    case 'leave':
+      go(c,null,layout.entrance);
+      return;
+    case 'watch':{
+      const {g,r,spot}=choice.partner;
+      go(c,r.zoneId,spot.watch);
+      c.sideline={partner:g.id,role:'watch',route:r.id,revision:r.revision};
+      v.intent='watch';
+      return;
+    }
+    case 'wait':{
+      const {route,point,slot}=choice.place;
+      go(c,route.zoneId,point);
+      c.waiting={route:route.id,revision:route.revision,joined:s.tick,slot};
+      v.intent='queue';
+      return;
+    }
+    case 'break':
+      go(c,choice.spot.id,choice.spot.point);
+      v.intent=choice.intent;
+      if(choice.companion!==undefined)v.companion=choice.companion;
+      return;
+    case 'climb':
+      takeTurn(layout,c,choice.route);
+      v.intent=choice.intent;
+      return;
   }
-  let best: Route | undefined;
-  let score = -Infinity;
-  for (const r of s.routes) {
-    if (r.pending || s.customers.some(other => other.routeId === r.id)) continue;
-    const next = nextInLine(s, r) ?? inLine(s, r)[0];
-    if (next && next !== c) continue;
-    const nearFriend = s.customers.some(g => g !== c && g.routeId && g.zoneId === r.zoneId && bond(s, g.id, c.id));
-    const preference = (nearFriend ? BALANCE.social.sharedWallPreference : 0) +
-      (r.id === p.project ? 1.8 : 0) + (p.kind === 'Comp kid' && r.zoneId === 'cave' ? 0.7 : 0);
-    const value = random(s) * 3.5 - Math.abs(r.grade - p.skill) * 0.56 + preference - Math.min(2, r.attempts * 0.025);
-    if (next || value > score) { best = r; score = next ? Infinity : value; }
-  }
-  const place=waitForRoute(s,layout,c,!!best);
-  if(place){
-    const {route,point,slot}=place;
-    go(c,route.zoneId,point);
-    c.waiting={route:route.id,revision:route.revision,joined:s.tick,slot};
-    return;
-  }
-  if (!best) {
-    mood(p, -3);
-    return rest(s, layout, c);
-  }
-  takeTurn(layout,c,best);
 }
 
 function watchAttempt(s:GameState,c:Customer,other:Customer){
   const side=c.sideline!;
   if(other.ticksLeft>=BALANCE.turns.filmLeadTicks &&
       (bond(s,c.id,other.id)?.meetings??0)>=BALANCE.social.friendMeetings){
-    side.filming=s.profiles[other.id].project===side.route||random(s)<BALANCE.turns.filmChance;
+    side.filming=s.profiles[other.id].project===side.route||random(s)<BALANCE.turns.filmChance*(.52+lifeOf(s.profiles[c.id]).traits.generosity);
   }
   act(c,'resting',other.ticksLeft+BALANCE.social.waitTicks);
 }
@@ -186,8 +186,7 @@ function reach(s: GameState, c: Customer) {
       return;
     }
     delete c.brushing;
-    const odds = Math.max(0.1, Math.min(0.97, 0.61 + (p.skill - r.grade) * 0.16));
-    c.completes = random(s) < odds;
+    startAttempt(s,c,r);
     const ticks=randomInt(s, BALANCE.climbMinutes)*TICKS_PER_MINUTE;
     act(c,'climbing',Math.round(ticks*(1+BALANCE.turns.slowClimb*(c.fatigue??0))));
     const watcher=s.customers.find(g=>g.activity==='resting'&&g.sideline?.role==='watch'&&
@@ -196,7 +195,17 @@ function reach(s: GameState, c: Customer) {
     r.attempts++;
     oneLiner(s, c, 'start');
   } else {
-    act(c, 'resting', randomInt(s, BALANCE.restMinutes) * TICKS_PER_MINUTE);
+    const v=c.visit;
+    const companion=s.customers.find(g=>g.id===v?.companion);
+    if(v?.intent==='company'&&(!companion||c.zoneId!==companion.zoneId||
+      distance(c.position,companion.destination)>BALANCE.social.nearbyMetres)){
+      delete v.companion;
+      v.intent='recover';
+    }
+    const intent=v?.intent;
+    const duration=intent==='hangboard'?BALANCE.life.trainingTicks:intent==='stretch'?BALANCE.life.shortBreak:
+      randomInt(s,BALANCE.restMinutes)*TICKS_PER_MINUTE;
+    act(c,'resting',duration);
     c.direction = { x: -1, z: -0.1 };
   }
 }
@@ -207,33 +216,31 @@ function finish(s: GameState, layout: GymLayout, c: Customer) {
     s.cash += c.paidPrice;
     s.today.admissions++;
     s.today.income += c.paidPrice;
-    mood(p, Math.round((20 - c.paidPrice) / 4));
-    record(s, 'income', c.name + ' checked in · +$' + c.paidPrice);
-    chooseRoute(s, layout, c);
+    const reentry=c.visit?.reentry;
+    if(!reentry)mood(p, Math.round((20 - c.paidPrice) / 4));
+    record(s, 'income', c.name + (reentry?' returned on today’s pass':' checked in · +$' + c.paidPrice));
+    chooseActivity(s,layout,c);
   } else if (c.activity === 'climbing') {
     const r = s.routes.find(route => route.id === c.routeId)!;
     c.climbsLeft--;
     rememberAttempt(s, c, r);
-    if (!witness(s, c)) oneLiner(s, c, c.completes ? 'send' : 'fall');
+    const project=p.project===r.id;
+    finishAttempt(s,c,r);
     if (c.completes) {
-      const project = p.project === r.id;
       p.sends++;
       r.sends++;
       s.today.sends++;
-      if (project) p.project = null;
       mood(p, project ? 9 : 3);
       record(s, 'send', c.name + ' sent ' + r.name);
       act(c, 'celebrating', r.zoneId==='auto'?BALANCE.autoLowerTicks.send:18);
     } else {
-      p.project = r.id;
       mood(p, r.grade > p.skill + 2 ? -6 : -1);
       act(c, 'landing', r.zoneId==='auto'?BALANCE.autoLowerTicks.miss:12);
     }
-    p.skill = Math.min(8, p.skill + (r.grade >= p.skill - 1 ? 0.08 : 0.02));
+    if(!witness(s,c))oneLiner(s,c,c.completes?'send':'fall');
   } else if (c.activity === 'resting') {
     if(c.brushing)reach(s,c);
-    else if (c.climbsLeft === 0) go(c, null, layout.entrance);
-    else chooseRoute(s, layout, c);
+    else {finishBreak(s,c);chooseActivity(s,layout,c)}
   } else {
     const friend = witness(s, c);
     const wall = layout.zones.find(z => z.id === c.zoneId);
@@ -245,7 +252,7 @@ function finish(s: GameState, layout: GymLayout, c: Customer) {
       c.sideline = { route:friend.sideline.route, revision:friend.sideline.revision, partner:friend.id, role:'meet' };
       friend.ticksLeft = BALANCE.social.waitTicks;
     } else if (c.climbsLeft === 0) go(c, null, layout.entrance);
-    else rest(s, layout, c);
+    else chooseActivity(s,layout,c);
   }
 }
 
@@ -255,11 +262,15 @@ export function updateCustomers(s: GameState, layout: GymLayout): void {
   if (!closed && hour < BALANCE.lastEntryHour) arrive(s, layout);
   s.customers = s.customers.filter(c => {
     if (closed && c.zoneId !== null) go(c, null, layout.entrance);
+    needs(s,c);
     exertion(s,c);
     if(c.waiting){
       const r=s.routes.find(route=>route.id===c.waiting!.route);
-      if(!r||r.pending||r.revision!==c.waiting.revision||s.tick-c.waiting.joined>=BALANCE.turns.queueTicks){
-        rest(s,layout,c);
+      const patience=lifeOf(s.profiles[c.id]).traits.patience;
+      const timedOut=s.tick-c.waiting.joined>=BALANCE.life.maxWait+patience*(BALANCE.turns.queueTicks-BALANCE.life.maxWait);
+      if(!r||r.pending||r.revision!==c.waiting.revision||timedOut){
+        if(timedOut)mood(s.profiles[c.id],-BALANCE.life.pressurePenalty);
+        chooseActivity(s,layout,c);
       }else if(c.activity==='resting'&&!s.customers.some(g=>g.routeId===r.id)&&
         !nextInLine(s,r)&&inLine(s,r)[0]===c){
         takeTurn(layout,c,r);

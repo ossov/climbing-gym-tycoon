@@ -43,3 +43,13 @@ The 28 × 20 m Highline gym uses metres on the XZ plane. Its six banks carry twe
 The renderer draws every current visitor. The simulation decides when people arrive and leave. The 3D figures and menu portraits share the same seeded appearance. The figures share instanced geometry. Each climbing pose uses the actual holds on its assigned lane. A pending reset leaves the current holds in place until the lane is free. Grades, speech and selection marks project onto the screen after the camera moves.
 
 When loading a legacy 24 × 18 m save, `fitVisitors` in `src/world/restore.ts` reassigns obsolete destinations and discards old paths before the session starts. The save format, profiles, money, clock and routes stay the same.
+
+## Gym Life
+
+Each visitor has a persistent profile and a current visit. The profile keeps personality, climbing skills, route history, personal bests and six recent memories. The visit holds today's goal, the next activity, fatigue and thirst. Profiles from older saves acquire these fields when needed. Opening a profile never changes the simulation.
+
+`src/sim/gymLife/decisions.ts` weighs routes, rest spots and nearby climbers at activity changes. The customer system reserves the chosen spot before the next visitor chooses. A public queue takes priority over a friend waiting to climb. A second session on the same day uses the existing day pass.
+
+Route history belongs to one setting. Its best reach estimates how far through the move sequence someone got. A reset clears that sequence after the lane empties, while old memories retain their original grades. The 3D view uses the simulated reach and break activity. It never rolls a second outcome.
+
+Shared attempts and conversations build relationships across visits. Topics check who was there, which route they tried and whether the setting still exists. A break conversation needs enough time for every speaker. It ends if someone moves away or gets busy.

@@ -86,7 +86,14 @@ export function breakPlan(g:Customer,d:Design,started:number){
   const bench=g.zoneId==='gallery'||(g.zoneId==='rail'&&g.destination.z>0);
   // Only a real bench can back a floor rest. The centre aisle and the
   // temporary standing spots never create a seated pose.
+  const intent=g.visit?.intent;
   const floor=bench&&[4,8,11].includes(code);
+  if(intent){
+    const item:Item|undefined=intent==='phone'||intent==='snack'||intent==='water'||intent==='tape'?intent:undefined;
+    const board=g.zoneId==='warmup'&&intent==='hangboard';
+    return {couch,bench,board,item,floor:floor&&(intent==='recover'||intent==='company')};
+  }
+  // A break already in progress in an older save has no recorded intention.
   const board=g.zoneId==='warmup'&&g.position.x>12&&d.height>.91&&d.index!==1&&g.duration>=50;
   const item:Item|undefined=couch?(['phone','snack','water',undefined] as const)[code%4]:
     code===0||code===1?'water':code===2?'tape':(bench||floor)&&code===3?'phone':undefined;

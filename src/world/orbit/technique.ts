@@ -34,7 +34,9 @@ export function sequence(g:Customer,d:Design,lane:Lane){
     rise>1.03&&rise<1.8&&run<.68&&grips[top].positive&&grips[top].width>=.46&&
     grips[top-1].positive&&grips[top-2].positive;
   // A late miss can come off the final jump. Earlier falls stay below it.
-  const moves=g.completes||launch&&g.id%5>=3?total:Math.max(2,Math.round(total*(.37+.103*(g.id%5))));
+  const miss=g.highPoint??(.37+.103*(g.id%5));
+  const jumpMiss=g.highPoint===undefined?g.id%5>=3:miss>=.8;
+  const moves=g.completes||launch&&jumpMiss?total:Math.max(2,Math.min(total-1,Math.round(total*miss)));
   const dyno=launch&&moves===total?total-1:-1;
   let cross=-1,flag=-1,chalk=-1,drop=-1;
   let bestCross=0,bestFlag=0,bestRest=0,bestDrop=0;
@@ -231,7 +233,7 @@ function contactPose(d:Design,bank:Bank,lane:Lane,plan:ReturnType<typeof sequenc
     // A full inward turn needs most of this move. Ease at either end
     // and keep angular speed steady as the knee passes the toes.
     const turn=clamp(Math.min(phase,1-phase)/.498),s=sides[lead];
-    const edge=.056;
+    const edge=.031;
     const weight=(turn<edge?turn*turn/(2*edge):turn>1-edge?
       1-edge-(1-turn)**2/(2*edge):turn-edge/2)/(1-edge);
     const shift=pulse(phase,.041,.395,.6,.988);
@@ -288,13 +290,16 @@ export function routeMotion(g:Customer,d:Design,bank:Bank,lane:Lane,pos:Vector3,
     const on=ramp(u,0,approach);
     // Let the hips settle under load without changing any contact targets.
     const effort=(g.fatigue??0)*on*ramp(1-u,0,.09);
-    m.f.hip.y-=effort*(.029+.014*Math.cos(u*38));
+    m.f.hip.y-=effort*(.021+.009*Math.cos(u*38));
     m.f.lean+=effort*.046;
     m.f.nod+=effort*(.101+.042*Math.sin(u*27));
     if(on<1){
       m.base.lerp(pos,1-on);
       const read=frame(d,'Idle',.29);
-      read.nod=-.49;
+      // Trace the first hand sequence, then look down for the starting feet.
+      read.nod=-.49+.71*ramp(u,approach*.28,approach*.83);
+      read.turn=clamp(lane.grips[plan.gap+1].x,-.4,.4)*(1-on);
+      read.lean+=.12*on;
       blendPose(m.f,read,1-on);
       m.technique='read';
     }

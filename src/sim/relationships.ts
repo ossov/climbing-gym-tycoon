@@ -1,6 +1,8 @@
 import type { Bond, Customer, GameState, GymLayout, Profile, Route, SocialState, Vec2 } from '../shared/contract';
 import { BALANCE } from './balance';
 import { pick, random } from './random';
+import { remember, setting } from './gymLife/memories';
+import { lifeOf } from './gymLife/personality';
 
 const tuning=BALANCE.social;
 export const social=(s:GameState):SocialState=>s.social??={bonds:{},nextTalk:0};
@@ -24,10 +26,17 @@ export function meet(s:GameState,a:number,b:number){
   const record:Bond=links[key(a,b)]??={
     ids,meetings:0,climbs:0,visitsTogether:0,visits,lastMet:s.tick,
   };
+  const before=relationship(record);
   if(!record.meetings||visits.some((n,i)=>record.visits[i]!==n))record.visitsTogether++;
   record.meetings++;
   record.visits=visits;
   record.lastMet=s.tick;
+  const stage=relationship(record);
+  const kind=record.meetings===1?'met':stage==='partners'?'partners':'friends';
+  if(record.meetings===1||before!==stage){
+    remember(s.profiles[a],{kind,friend:b,tick:s.tick});
+    remember(s.profiles[b],{kind,friend:a,tick:s.tick});
+  }
   return record;
 }
 
@@ -35,26 +44,18 @@ export function returningFriend(s:GameState,eligible:Profile[]){
   if(!eligible.length||random(s)>=tuning.returnWithFriend)return;
   // Prefer an existing connection who can still spend time together.
   const present=s.customers.filter(c=>c.zoneId!==null&&c.climbsLeft>1);
-  const familiar=eligible.filter(p=>present.some(c=>bond(s,p.id,c.id)));
-  const friends=familiar.filter(p=>present.some(c=>(bond(s,p.id,c.id)?.meetings??0)>=tuning.friendMeetings));
-  if(familiar.length)return pick(s,friends.length?friends:familiar);
-}
-
-type Spot={id:string;point:Vec2};
-export function company(s:GameState,c:Customer,spots:Spot[]){
-  const guests=s.customers.filter(g=>g!==c&&!g.sideline&&(g.activity==='resting'||g.activity==='walking'));
   let best=0;
-  const choices:Spot[]=[];
-  for(const spot of spots){
-    if(spot.id==='warmup')continue;
-    for(const other of guests){
-      if(other.zoneId!==spot.id||distance(spot.point,other.destination)>tuning.nearbyMetres)continue;
-      const score=1+Math.min(4,bond(s,c.id,other.id)?.meetings??0);
-      if(score>best){best=score;choices.length=0}
-      if(score===best)choices.push(spot);
-    }
+  const matches:Profile[]=[];
+  for(const p of eligible){
+    const score=present.reduce((sum,c)=>{
+      const link=bond(s,p.id,c.id);
+      return sum+(link?Math.min(link.meetings,tuning.partnerMeetings):0);
+    },0);
+    if(!score||score<best)continue;
+    if(score>best){matches.length=0;best=score}
+    matches.push(p);
   }
-  if(best&&random(s)<(best>1?tuning.restNearFriend:tuning.meetSomeone))return pick(s,choices);
+  if(matches.length)return pick(s,matches);
 }
 
 export function watchSpot(s:GameState,layout:GymLayout,c:Customer){
@@ -77,7 +78,8 @@ export function watchSpot(s:GameState,layout:GymLayout,c:Customer){
   const candidate=candidates.sort((a,b)=>b.link.meetings-a.link.meetings)[0];
   if(!candidate)return;
   const chance=relationship(candidate.link)==='familiar'?tuning.watchFamiliar:tuning.watchFriend;
-  if(random(s)<chance)return candidate;
+  const t=lifeOf(s.profiles[c.id]).traits;
+  if(random(s)<chance*(.54+.63*t.sociability+.41*t.generosity))return candidate;
 }
 
 export function witness(s:GameState,c:Customer){
@@ -90,7 +92,17 @@ export function rememberAttempt(s:GameState,c:Customer,r:Route){
   if(!friend)return;
   const link=meet(s,c.id,friend.id);
   const prev=link.memory;
+  const previousStage=relationship(link);
   link.climbs++;
+  if(previousStage!=='partners'&&relationship(link)==='partners'){
+    remember(s.profiles[c.id],{kind:'partners',friend:friend.id,tick:s.tick});
+    remember(s.profiles[friend.id],{kind:'partners',friend:c.id,tick:s.tick});
+  }
+  if(link.meetings>=tuning.friendMeetings){
+    for(const guest of [c,friend])if(guest.visit?.goal==='social')guest.visit.goalMet=true;
+  }
+  const kind=friend.sideline?.filming?'filmed':'watched';
+  remember(s.profiles[friend.id],{kind,tick:s.tick,friend:c.id,...setting(r)});
   link.memory={climber:c.id,route:r.id,revision:revision(r),sent:c.completes,
     filmed:!!friend.sideline?.filming,
     visit:s.profiles[c.id].visits,tick:s.tick,

@@ -1,7 +1,7 @@
 import type { GameState } from '../shared/contract';
 
 /** Seeded random number in [0, 1). Its state lives in GameState so games replay identically. */
-export function random(state: GameState): number {
+export function random(state: Pick<GameState,'rng'>): number {
   state.rng = (state.rng + 0x6d2b79f5) | 0;
   let t = state.rng;
   t = Math.imul(t ^ (t >>> 15), t | 1);

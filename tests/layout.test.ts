@@ -312,7 +312,7 @@ describe('Highline in 3D',()=>{
         }
       }
       for(const profile of Object.values(state.profiles)){
-        const seated=seatedFall({...g,completes:false,id:profile.id},guestDesign(profile),lane);
+        const seated=seatedFall({...g,completes:false,highPoint:undefined,id:profile.id},guestDesign(profile),lane);
         if(bank.zone.discipline==='boulder')types.add(seated);
         else expect(seated).toBe(false);
       }
@@ -330,7 +330,7 @@ describe('Highline in 3D',()=>{
     state.customers=[a,b];
     for(const [i,g] of [a,b].entries()){
       delete g.sideline;
-      delete g.waiting;delete g.sideline;delete g.brushing;
+      delete g.waiting;delete g.visit;delete g.brushing;
       Object.assign(g,{activity:'resting',zoneId:'gallery',routeId:null,duration:60,
         ticksLeft:30,position:gallery[i],destination:gallery[i]});
     }
@@ -519,7 +519,7 @@ describe('Highline in 3D',()=>{
     const spots=GYM_LAYOUT.zones.find(z=>z.id==='gallery')!.spots;
     state.tick=58*40;
     state.customers=state.customers.slice(0,3).map((g,i)=>({...g,activity:'resting',zoneId:'gallery',
-        routeId:null,sideline:undefined,waiting:undefined,brushing:undefined,position:spots[i],destination:spots[i],duration:60,ticksLeft:40}));
+        routeId:null,visit:undefined,sideline:undefined,waiting:undefined,brushing:undefined,position:spots[i],destination:spots[i],duration:60,ticksLeft:40}));
     state.social={bonds:{},nextTalk:0};
     const turns=new Set<number>();
     let order:number[]=[];
@@ -560,7 +560,7 @@ describe('Highline in 3D',()=>{
       const g=state.customers[i];
       state.profiles[id]={...state.profiles[g.id],id,kind:i?'Gym bro':'Beginner',look:i?88524:47361,project:null};
       return {...g,id,position:spot,destination:spot,zoneId:'lounge',routeId:null,
-          activity:'resting',ticksLeft:45,duration:50,sideline:undefined,waiting:undefined,brushing:undefined};
+          activity:'resting',ticksLeft:45,duration:50,visit:undefined,sideline:undefined,waiting:undefined,brushing:undefined};
     });
     state.social={bonds:{},nextTalk:state.tick+90,chat:{ids:[51,48],start:state.tick,span:15,
       kind:'break',lines:['did you walk here?','yeah why','bro its cold outside']}};

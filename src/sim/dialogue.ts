@@ -1,68 +1,17 @@
-import type { Archetype, Customer, Exchange, GameState } from '../shared/contract';
+import type { Customer, Exchange, GameState } from '../shared/contract';
 import { BALANCE } from './balance';
 import { bond, distance, meet, social } from './relationships';
 import { pick, random } from './random';
 import { routineLines } from './attendance';
 
+import { groupTalk, smallTalk, topics } from './gymLife/topics';
+
 const {social:timing}=BALANCE;
-const introductions=[
-  ['are you using this?', 'nah go ahead'],
-  ['sorry am i in the way?', 'nah you’re good'],
-  ['hey is this yours?', 'oh yeah cheers'],
-  ['you got any tape?', 'yeah, how much?'],
-  ['have you tried that one?', 'yeah the start’s hard'],
-  ['you done with that brush?', 'all yours'],
-  ['are those comfy?', 'they are now'],
-  ['you know what time they close?', 'ten'],
-];
-const pairs = [
-  ['you want beta?', 'nah give me one more'],
-  ['how’d you do that bit', 'i honestly don’t know'],
-  ['you still here?', 'yeah i lost track of time'],
-  ['you heading out?', 'in a bit'],
-  ['you eaten yet?', 'just a banana'],
-  ['coffee after?', 'yeah i’m in'],
-  ['i was gonna leave ages ago', 'same'],
-  ['is that my water?', 'nah yours is over there'],
-  ['need a ride home?', 'yeah if you’re going'],
-  ['did you see that?', 'nah i was tying my shoe'],
-  ['one more?', 'you go first'],
-  ['can i borrow your brush?', 'yeah, yellow one'],
-  ['how’s the skin?', 'give me a sec'],
-  ['you wanna swap?', 'let me try it once more'],
-];
-const followUps = [
-  ['you find your bottle?', 'yeah it was in my bag', 'we checked there twice'],
-  ['you need a ride?', 'aren’t you staying?', 'nah i’m done too'],
-  ['is that my brush?', 'does it have tape on it?', 'yeah the green tape'],
-  ['what are we eating?', 'thought you were going home', 'yeah after we eat'],
-  ['did you see that?', 'no do it again', 'i can’t'],
-  ['you coming tomorrow?', 'what time?', 'like six?'],
-  ['you wanna try that one?', 'how do you start it?', 'here i’ll show you'],
-  ['what’s the trick?', 'high left foot', 'that high?'],
-];
-const broFollowUps = [
-  ['bro that move is crazy.', 'have you tried it?', 'yeah i came straight off'],
-  ['did you walk here?', 'yeah why', 'bro its cold outside'],
-  ['you hungry?', 'yeah you leaving?', 'yeah wanna grab something?'],
-];
-const trios = [
-  ['food after?', 'tacos?', 'yeah i’m in'],
-  ['who’s up?', 'you go', 'i need a minute'],
-  ['back tomorrow?', 'after five', 'text me'],
-  ['last go?', 'yeah', 'i’ll wait for you'],
-  ['you got tape?', 'i’m out', 'i’ve got some'],
-  ['you both done?', 'i’m done', 'one last go'],
-  ['coffee?', 'yeah', 'i’ll come too'],
-  ['anyone got a brush?', 'not me', 'here'],
-];
-const voices:Record<Archetype,string[][]>={
-  'Gym bro':[['bro that move is crazy.', 'yeah the swing’s huge'],['you want me to film?', 'yeah next go'],['bro my hands are done','same']],
-  'Beginner':[['can i put my foot there?', 'yeah the wall’s on'],['can you show me again?', 'yeah give me a sec'],['do i need both hands on the last one?', 'yeah, both']],
-  'Comp kid':[['you can skip that one', 'wait how?'],['can you film this?', 'yeah just a sec'],['think i can jump it?', 'from there?']],
-  'Regular':[['you want beta?', 'let me try once more'],['did you bring tape?', 'yeah in my bag'],['same time next week?', 'yeah sounds good']],
-  'Veteran':[['did you match there?', 'nah i went straight up'],['you got a brush?', 'yeah hang on'],['have you tried turning your hip in?', 'i’ll try that']],
-};
+
+function freeToTalk(c:Customer){
+  const intent=c.visit?.intent;
+  return !intent||['recover','company','chalk'].includes(intent);
+}
 
 // A short shared history catches repeats across different conversations.
 // Remember the speaker too, so a returning regular can change their opener.
@@ -102,7 +51,7 @@ function history(s:GameState,a:Customer,b:Customer){
 }
 
 function startBreak(s:GameState){
-  const rested=s.customers.filter(g=>g.activity==='resting'&&!g.sideline&&!g.waiting&&!g.brushing&&!g.routeId&&g.ticksLeft>=timing.shortChatTicks&&
+  const rested=s.customers.filter(g=>freeToTalk(g)&&g.activity==='resting'&&!g.sideline&&!g.waiting&&!g.brushing&&!g.routeId&&g.ticksLeft>=timing.shortChatTicks&&
     (g.zoneId==='gallery'||g.zoneId==='lounge'||g.zoneId==='chalk'||g.zoneId==='rail'&&g.position.z>0));
   let people:Customer[]=[];
   let best=0;
@@ -112,7 +61,9 @@ function startBreak(s:GameState){
     if(!close.length)continue;
     const familiarity=(b:Customer)=>bond(s,a.id,b.id)?.meetings??0;
     close.sort((b,c)=>familiarity(c)-familiarity(b));
+    const t=s.profiles[a.id].life?.traits;
     const score=Math.min(2,close.length)+Math.min(familiarity(close[0]),3)*.4+
+      (t?.sociability??.5)+(a.visit?.companion===close[0].id?1:0)+
       (a.exception&&!a.discussedRoutine?2.5:0);
     if(score>best){best=score;people=[a,...close.slice(0,2)]}
   }
@@ -121,7 +72,7 @@ function startBreak(s:GameState){
   if(visitor){
     const other=people.find(g=>g!==visitor)!;
     const lines=routineLines(s,visitor,!!bond(s,other.id,visitor.id));
-    if(lines){
+    if(lines&&fresh(s,[other,visitor],[lines],bond(s,other.id,visitor.id)?.lastLine)){
       visitor.discussedRoutine=true;
       meet(s,other.id,visitor.id).lastLine=lines[0];
       begin(s,[other,visitor],lines,'break');
@@ -132,31 +83,22 @@ function startBreak(s:GameState){
   const triple=people.length===3;
   if(!triple&&random(s)<.5)people.reverse();
   const [a,b]=people;
-  const speaker=s.profiles[a.id],link=bond(s,a.id,b.id);
+  const link=bond(s,a.id,b.id);
   const previous=history(s,a,b);
-  const project=s.routes.find(r=>r.id===speaker.project);
-  const boulder=project&&!project.pending&&['slab','vert','cave'].includes(project.zoneId);
-  const choose=(options:string[][])=>fresh(s,people,options,link?.lastLine);
   let lines:string[]|undefined;
-  if(triple){
-    lines=choose(link?trios:[['anyone got tape?', 'i’m out', 'i’ve got some'],
-      ['who’s next?', 'go ahead', 'yeah go for it'],['is this someone’s bottle?', 'not mine', 'oh that’s mine'],
-      ['anyone know the start?', 'both hands on that one', 'the blue one?']]);
-  }else if(!link){
-    lines=choose(introductions);
-  }else{
-    if(previous&&previous.lines.length*timing.chatTicks<=Math.min(a.ticksLeft,b.ticksLeft)){
-      lines=fresh(s,previous.order,[previous.lines],link.lastLine);
+  if(triple)lines=fresh(s,people,groupTalk(s,people),link?.lastLine);
+  else{
+    if(previous&&(long||previous.lines.length===2)){
+      lines=fresh(s,previous.order,[previous.lines],link?.lastLine);
       if(lines)people=previous.order;
     }
-    if(!lines&&boulder&&project.grade===3&&speaker.kind==='Gym bro')
-      lines=choose([long?['bro no way thats a v3','which one?',project.name.toLowerCase()]:
-        ['bro no way thats a v3','yeah that start’s hard']]);
-    if(!lines&&project&&!project.pending&&long)
-      lines=choose([['you tried '+project.name.toLowerCase()+'?', 'which one?', 'the one i keep falling off']]);
-    if(!lines&&long&&speaker.kind==='Gym bro')lines=choose(broFollowUps);
-    if(!lines&&random(s)<.58)lines=choose(voices[speaker.kind]);
-    if(!lines)lines=choose(long?[...followUps,...pairs]:pairs);
+    for(const order of [[a,b],[b,a]]){
+      if(lines)break;
+      const options=topics(s,order[0],order[1]).filter(exchange=>long||exchange.length===2);
+      lines=fresh(s,order,options,link?.lastLine);
+      if(lines)people=order;
+    }
+    if(!lines)lines=fresh(s,people,smallTalk(s,a,b).filter(e=>long||e.length===2),link?.lastLine);
   }
   if(!lines){
     social(s).nextTalk=s.tick+timing.quietTicks;
@@ -190,12 +132,12 @@ export function afterClimb(s:GameState,climber:Customer,friend:Customer){
       ['i got the fall','send it anyway'];
     if(lines[0]===record.lastLine)lines=memory.sent?['got the whole thing','oh sick']:['want that one?','nah delete it'];
   }
-  if(social(s).recent?.includes(lines[0])){
+  if(lines.some(line=>social(s).recent?.includes(line))||lines[0]===record.lastLine){
     const other=fresh(s,[friend,climber],memory.filmed?
       memory.sent?[['got it!','send it to me?'],['want the video?', 'yeah please']]:
         [['got that one too','delete that'],['you want to see it?', 'yeah where’d i slip?']]:
       memory.sent?[['nice!'],['that was clean'],['there you go'],['sick'],['nice one']]:
-        [['close one','so close'],['another go?', 'in a minute'],['got a bit further?', 'yeah one more move']]);
+        [['you okay?', 'yeah all good'],['need a minute?', 'yeah'],['what happened?', 'just slipped']]);
     if(!other)return 0;
     lines=other;
   }
@@ -216,9 +158,15 @@ export function oneLiner(s:GameState,c:Customer,event:'arrive'|'start'|'send'|'f
       options=['bro no way thats a v3','this is a v3?'];
     else options=['left foot first?','hang on','okay one sec','like this?'];
   }
-  if(event==='fall')options=p.kind==='Beginner'?['i cant reach it','that’s high','ah, my foot']:
-    ['ah i had that','okay one more','nah i need a sec','ohhh','almost'];
-  if(event==='send')options=['oh that worked','yes!','let’s go','that felt good','finally'];
+  if(event==='fall'){
+    options=p.kind==='Beginner'?['i cant reach it','that’s high','ah, my foot']:['ah','nah i need a sec','ohhh'];
+    if(c.climbsLeft>0)options.push('one more');
+    if((c.highPoint??0)>.76)options.push('almost','ah i had that');
+  }
+  if(event==='send'){
+    options=['oh that worked','yes!','let’s go','that felt good'];
+    if(route&&(p.life?.history[route.id]?.tries??0)>1)options.push('finally');
+  }
   const line=fresh(s,[c],options.map(text=>[text]))?.[0];
   if(!line)return;
   remember(s,c.id,line);
@@ -235,8 +183,10 @@ export function updateTalk(s:GameState,closed:boolean){
   const active=life.chat;
   if(active){
     const end=active.start+active.lines.length*active.span;
-    const valid=active.ids.every(id=>s.customers.some(g=>g.id===id&&g.activity==='resting'&&
-      !g.routeId&&!g.waiting&&!g.brushing&&g.ticksLeft>=end-s.tick));
+    const group=active.ids.map(id=>s.customers.find(g=>g.id===id));
+    const valid=group.every(g=>g&&g.activity==='resting'&&!g.routeId&&!g.waiting&&!g.brushing&&
+      g.ticksLeft>=end-s.tick&&g.zoneId===group[0]?.zoneId&&distance(g.position,group[0]!.position)<=timing.nearbyMetres&&
+      (active.kind==='break'?freeToTalk(g)&&!g.sideline:!!g.sideline));
     if(!valid||s.tick>=end){
       for(const c of s.customers)if(active.ids.includes(c.id))c.speechUntil=Math.min(c.speechUntil,s.tick);
       delete life.chat;

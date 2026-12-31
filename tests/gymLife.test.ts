@@ -25,7 +25,7 @@ function pair(){
   const spots=layout.zones.find(z=>z.id==='gallery')!.spots;
   for(const [i,g] of s.customers.entries()){
     delete g.sideline;delete g.waiting;delete g.brushing;delete g.waypoints;
-    delete g.exception;delete g.discussedRoutine;
+    delete g.exception;delete g.discussedRoutine;delete g.visit;
     Object.assign(g,{position:{...spots[i]},destination:{...spots[i]},zoneId:'gallery',routeId:null,
       ticksLeft:60,duration:60,activity:'resting',climbsLeft:3,speechUntil:0});
   }

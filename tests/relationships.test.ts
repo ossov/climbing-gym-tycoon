@@ -16,7 +16,7 @@ function encounter(){
   const s=openingDay(layout,73);
   const [a,b]=s.customers;
   s.customers=[a,b];delete s.social;
-  for(const g of [a,b]){delete g.waiting;delete g.brushing;delete g.waypoints}
+  for(const g of [a,b]){delete g.waiting;delete g.brushing;delete g.waypoints;delete g.visit}
   const r=s.routes.find(r=>r.id==='cave0')!;
   const wall=layout.zones.find(z=>z.id===r.zoneId)!;
   if(wall.kind!=='wall')throw Error('Expected a climbing wall');
@@ -27,6 +27,11 @@ function encounter(){
   Object.assign(b,{activity:'resting',zoneId:r.zoneId,routeId:null,ticksLeft:65,duration:94,
     position:{...spot.watch},destination:{...spot.watch},climbsLeft:2,
     sideline:{role:'watch',route:r.id,revision:r.revision,partner:a.id}});
+  // This staged first encounter starts without a project or prior attempts.
+  for(const g of [a,b]){
+    s.profiles[g.id].project=null;
+    delete s.profiles[g.id].life;
+  }
   s.profiles[b.id].kind='Gym bro';s.profiles[b.id].skill=r.grade;
   return {s,a,b,r};
 }

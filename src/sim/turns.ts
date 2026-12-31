@@ -2,6 +2,7 @@ import type { Customer, GameState, GymLayout, Route } from '../shared/contract';
 import { BALANCE } from './balance';
 import { distance } from './relationships';
 import { random } from './random';
+import { lifeOf } from './gymLife/personality';
 
 const rules=BALANCE.turns;
 
@@ -16,14 +17,14 @@ export function inLine(s:GameState,r:Route){
 export function waitForRoute(s:GameState,layout:GymLayout,c:Customer,hasAlternative:boolean){
   const p=s.profiles[c.id];
   if(c.sideline||c.waiting||(!p.project&&hasAlternative))return;
-  if(!hasAlternative&&random(s)>rules.patience)return;
+  if(!hasAlternative&&random(s)>rules.patience+.69*(lifeOf(p).traits.patience-.5))return;
   let best,score=Infinity;
   for(const route of s.routes){
     if(route.pending||hasAlternative&&route.id!==p.project)continue;
     const gap=Math.abs(route.grade-p.skill);
     if(route.id!==p.project&&gap>rules.maxGradeGap)continue;
     const occupant=s.customers.find(g=>g.routeId===route.id);
-    if(!occupant)continue;
+    if(!occupant||occupant===c)continue;
     const wall=layout.zones.find(z=>z.id===route.zoneId);
     const places=wall?.kind==='wall'&&wall.waitingSpots?.[route.lane];
     if(!places)continue;
@@ -45,7 +46,7 @@ export function exertion(s:GameState,c:Customer){
     const steep=route.zoneId==='cave'||route.zoneId==='lead';
     const effort=(hard?rules.hardEffort:rules.easyEffort)+(steep?rules.steepEffort:0);
     c.fatigue=Math.min(1,(c.fatigue??0)+effort/Math.max(1,c.duration));
-  }else if(c.activity==='resting'&&!c.brushing&&c.fatigue){
+  }else if(c.activity==='resting'&&!c.brushing&&c.visit?.intent!=='hangboard'&&c.fatigue){
     c.fatigue=Math.max(0,c.fatigue-rules.recoveryPerTick);
   }
 }

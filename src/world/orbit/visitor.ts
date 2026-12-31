@@ -32,7 +32,8 @@ export function visitorPose(g:Customer,d:Design,time:number,position:Vector3,ban
   let clip:Clip='Idle';
   if(g.activity==='walking')clip='Walk';
   else if(sit)clip='Rest';
-  else if(g.activity==='resting'&&!g.sideline&&!g.waiting&&!g.brushing&&(g.zoneId==='chalk'||(!warm&&g.id%5===2)))clip='Chalk up';
+  else if(g.activity==='resting'&&!g.sideline&&!g.waiting&&!g.brushing&&
+    (g.visit?.intent?g.visit.intent==='chalk':g.zoneId==='chalk'||(!warm&&g.id%5===2)))clip='Chalk up';
   // Walk cycle distance follows the simulation's travel, with a shorter
   // stride for smaller visitors. Different seeds keep resting guests in phase
   // with their own activity instead of synchronizing the entire room.
