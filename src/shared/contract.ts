@@ -61,6 +61,50 @@ export interface Footprint { left: number; right: number; back: number; front: n
 export type Activity = 'walking' | 'checkingIn' | 'climbing' | 'resting' | 'landing' | 'celebrating';
 export type Archetype = 'Beginner' | 'Gym bro' | 'Comp kid' | 'Regular' | 'Veteran';
 
+export type Traits = Record<'sociability'|'competition'|'persistence'|'confidence'|
+  'patience'|'generosity'|'curiosity'|'risk', number>;
+export type Strength = 'fingers'|'footwork'|'power'|'endurance'|'flexibility'|'reading';
+export interface RouteHistory {
+  revision:number;
+  tries:number;
+  sends:number;
+  best:number;
+}
+export interface Memory {
+  kind:'met'|'friends'|'partners'|'sent'|'project'|'progress'|'reset'|'watched'|'filmed'|'trained';
+  tick:number;
+  friend?:number;
+  route?:string;
+  revision?:number;
+  grade?:number;
+  tries?:number;
+}
+export interface ClimberLife {
+  traits:Traits;
+  skills:Record<Strength,number>;
+  history:Record<string,RouteHistory>;
+  memories:Memory[];
+  bestBoulder?:number;
+  bestRope?:number;
+}
+export type BreakPlan = 'stretch'|'hangboard'|'water'|'snack'|'phone'|'tape'|'recover'|'company'|'chalk';
+export type Intention = BreakPlan|'project'|'explore'|'challenge'|'easy'|'turn'|'watch'|'queue'|'leave';
+export interface Visit {
+  goal:'project'|'social'|'explore'|'train'|'climb';
+  intent?:Intention;
+  companion?:number;
+  leaveAt:number;
+  reentry?:boolean;
+  goalMet?:boolean;
+  thirst:number;
+  attempts:number;
+  breaks:number;
+  warmed:boolean;
+  waited:number;
+  lastRoute?:string;
+  lastRevision?:number;
+}
+
 export interface Profile {
   id: number;
   name: string;
@@ -75,6 +119,7 @@ export interface Profile {
   /** Minute of the day and optional weekday, with Monday numbered zero. */
   routine?: {minute:number; weekday?:number; usualVisits:number};
   lastSaid?: string;
+  life?: ClimberLife;
 }
 
 export interface Setting { grade: number; colour: string }
@@ -115,6 +160,9 @@ export interface Customer {
   brushing?: boolean;
   exception?: 'early'|'dayOff';
   discussedRoutine?: boolean;
+  visit?:Visit;
+  /** Fraction of the movement sequence reached during the current attempt. */
+  highPoint?:number;
 }
 
 /** One shared record per pair, keyed by the smaller id first. */
