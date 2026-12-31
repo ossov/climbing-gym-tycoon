@@ -1,6 +1,6 @@
 # Climbing Gym Tycoon
 
-A 2-player climbing gym tycoon for the browser: a 3D gym seen from an isometric bird's-eye view.
+A 2-player co-op climbing gym tycoon for the browser: a 3D gym seen from an isometric bird's-eye view.
 
 This is an early starter. Visitors arrive, pay, climb, rest and leave in a grey-box gym. It is single-player for now.
 
