@@ -20,7 +20,8 @@ Checked items have a playable first pass. Roped disciplines still need belaying,
 - [ ] Autobelay. **W** wall and device, **S** rules
 
 ## Look and feel
-- [x] Isometric camera with zoom and pan. **W**
+- [x] 3D orbit camera with tilt, zoom, pan and isometric reset. **W**
+- [ ] Detailed 3D gym and full crowd after camera review. **W**
 - [x] Art style: palette, materials, lighting. **W**
 - [x] Holds and routes on the walls. **W**
 - [x] Distinct human figures, clothing and hairstyles. **W**

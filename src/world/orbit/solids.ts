@@ -1,0 +1,61 @@
+import {
+  BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group,
+  IcosahedronGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, Object3D, Vector3,
+} from 'three';
+
+// Batch the static pieces by shape. Each group can still be cut away as a unit.
+const shapes = {
+  box:new BoxGeometry(),
+  pine:new ConeGeometry(.5,1,7),
+  post:new CylinderGeometry(.5,.5,1,8),
+  rock:new IcosahedronGeometry(.5,0),
+};
+const paint = new MeshLambertMaterial({flatShading:true});
+const up = new Vector3(0,1,0);
+
+export class Solids {
+  private pieces = new Map<BufferGeometry,{matrix:Matrix4; colour:Color}[]>();
+  private temp = new Object3D();
+
+  private add(shape:BufferGeometry,colour:string){
+    this.temp.updateMatrix();
+    const items=this.pieces.get(shape)??[];
+    items.push({matrix:this.temp.matrix.clone(),colour:new Color(colour)});
+    this.pieces.set(shape,items);
+  }
+
+  piece(kind:keyof typeof shapes,colour:string,x:number,y:number,z:number,
+    w:number,h:number,d:number,rx=0,ry=0,rz=0) {
+    this.temp.position.set(x,y,z);
+    this.temp.scale.set(w,h,d);
+    this.temp.rotation.set(rx,ry,rz,'YXZ');
+    this.add(shapes[kind],colour);
+  }
+  box(colour:string,x:number,y:number,z:number,w:number,h:number,d:number) {
+    this.piece('box',colour,x,y,z,w,h,d);
+  }
+  rod(colour:string,from:Vector3,to:Vector3,diameter:number) {
+    this.temp.position.lerpVectors(from,to,.5);
+    this.temp.scale.set(diameter,from.distanceTo(to),diameter);
+    this.temp.quaternion.setFromUnitVectors(up,to.clone().sub(from).normalize());
+    this.add(shapes.post,colour);
+  }
+  build(material=paint){
+    const group=new Group();
+    for(const [geometry,pieces] of this.pieces) {
+      const mesh=new InstancedMesh(geometry,material,pieces.length);
+      pieces.forEach(({matrix,colour},i)=>{
+        mesh.setMatrixAt(i,matrix);
+        mesh.setColorAt(i,colour);
+      });
+      mesh.castShadow=mesh.receiveShadow=true;
+      group.add(mesh);
+    }
+    return group;
+  }
+}
+
+export function releaseBatches(group:Group){
+  group.traverse(obj=>{ if(obj instanceof InstancedMesh)obj.dispose(); });
+  group.removeFromParent();
+}
